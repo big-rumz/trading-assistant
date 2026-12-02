@@ -68,7 +68,19 @@ async function signedScreenshot(env, path) {
     method: "POST", headers: adminHeaders(env, { "Content-Type": "application/json" }), body: JSON.stringify({ expiresIn: 300 })
   });
   const data = await readJson(response);
-  return new URL(data.signedURL, env.SUPABASE_URL).toString();
+  if (typeof data.signedURL !== "string" || !data.signedURL) {
+    throw new Error("Supabase did not return a signed screenshot URL.");
+  }
+  // Supabase Storage returns a path relative to /storage/v1 (for example,
+  // /object/sign/<bucket>/<path>?token=...). Preserve absolute URLs, and
+  // add the Storage API prefix before resolving relative paths.
+  if (/^https?:\/\//i.test(data.signedURL)) return data.signedURL;
+  const storagePath = data.signedURL.startsWith("/storage/v1/")
+    ? data.signedURL
+    : data.signedURL.startsWith("/")
+      ? "/storage/v1" + data.signedURL
+      : "/storage/v1/" + data.signedURL;
+  return new URL(storagePath, env.SUPABASE_URL).toString();
 }
 async function saveAnalysis(env, job, result) {
   const response = await fetch(supabaseUrl(env, "/rest/v1/rpc/complete_analysis_job"), {
