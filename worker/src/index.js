@@ -211,10 +211,15 @@ export class AnalysisWorkflow extends WorkflowEntrypoint {
       await updateJob(env, jobId, { status: "COMPLETED", stage: "Analysis complete", progress: 100, analysis_session_id: sessionId, result, completed_at: new Date().toISOString() });
     } catch (error) {
       const current = await getJob(env, jobId).catch(() => null);
-      if (current?.status === "CANCEL_REQUESTED" || current?.status === "CANCELLED") {
+      if (current?.status === "COMPLETED") {
+        return;
+      } else if (current?.status === "CANCEL_REQUESTED" || current?.status === "CANCELLED") {
         await updateJob(env, jobId, { status: "CANCELLED", stage: "Cancelled", progress: 0, completed_at: new Date().toISOString() });
       } else {
-        await updateJob(env, jobId, { status: "FAILED", stage: "Analysis failed", error_code: "WORKFLOW_FAILED", error_message: String(error.message || error).slice(0, 1000), completed_at: new Date().toISOString() });
+        await updateJobIfStatuses(env, jobId, ["QUEUED", "UPLOADING", "ANALYZING", "SAVING"], {
+          status: "FAILED", stage: "Analysis failed", error_code: "WORKFLOW_FAILED",
+          error_message: String(error.message || error).slice(0, 1000), completed_at: new Date().toISOString()
+        });
         throw error;
       }
     }
