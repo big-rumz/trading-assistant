@@ -46,7 +46,10 @@ function constantTimeEqual(a: string, b: string): boolean {
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);\n\n  const expectedWorkerSecret = Deno.env.get("ANALYSIS_WORKER_SECRET");\n  const suppliedWorkerSecret = req.headers.get("x-analysis-worker-secret") ?? "";\n  if (!expectedWorkerSecret || !constantTimeEqual(suppliedWorkerSecret, expectedWorkerSecret)) {\n    return reply({ error: "Unauthorized analysis caller." }, 401);\n  }
+  if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+
+  const expectedWorkerSecret = Deno.env.get("ANALYSIS_WORKER_SECRET");\n  const suppliedWorkerSecret = req.headers.get("x-analysis-worker-secret") ?? "";\n  if (!expectedWorkerSecret || !constantTimeEqual(suppliedWorkerSecret, expectedWorkerSecret)) {\n    return reply({ error: "Unauthorized analysis caller." }, 401);
+  }
 
   const account = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
   const token = Deno.env.get("CLOUDFLARE_API_TOKEN");
