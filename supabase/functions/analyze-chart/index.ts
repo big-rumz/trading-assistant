@@ -156,7 +156,8 @@ Deno.serve(async (req: Request) => {
   const raw = responseText(upstreamBody);
   if (!raw) return reply({ error: "Vision model returned no readable response. No signal generated." }, 502);
   let parsed: unknown;
-  const normalized = raw.trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, "").trim();\n  try { parsed = JSON.parse(normalized); } catch {
+  const normalized = raw.trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, "").trim();
+  try { parsed = JSON.parse(normalized); } catch {
     return reply({ error: "Vision model response was not valid JSON. No signal generated." }, 502);
   }
   if (!record(parsed)) return reply({ error: "Invalid model response. No signal generated." }, 502);
