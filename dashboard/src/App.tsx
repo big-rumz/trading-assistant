@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, ArrowUpRight, BarChart3, Bell, CircleHelp, Clock3, Gauge, LayoutDashboard, LogOut, ScanLine, Settings2, ShieldCheck, TrendingDown, TrendingUp, UploadCloud, Wifi, X } from "lucide-react";
+import { Activity, BarChart3, CircleHelp, Clock3, Gauge, LogOut, ScanLine, Settings2, ShieldCheck, TrendingDown, TrendingUp, UploadCloud, Wifi } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type { AnalysisSettings, Decision, ExpiryTime, MarketType, Sensitivity, Timeframe } from "./types";
