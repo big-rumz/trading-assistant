@@ -1,34 +1,47 @@
 # Trading Assistant
 
-A mobile-friendly chart analysis assistant for **REAL** and **OTC** markets.
+A mobile-first chart-analysis workspace for Pocket Option-style screenshots. REAL and OTC are explicitly separated in settings and signal history.
 
-## Architecture
+## Stack
+- Dashboard: React 19, Vite, TypeScript, Tailwind CSS 4 and Lucide.
+- Backend: Supabase Auth, PostgreSQL, private Storage and Edge Functions.
+- Vision: Cloudflare Workers AI `@cf/qwen/qwen3.8-27b`.
+- Cloudflare credentials stay in Supabase Function Secrets, never in the browser.
 
-- **Dashboard:** React + Vite + TypeScript, Tailwind CSS, shadcn/ui conventions, and Lucide icons.
-- **Browser extension:** Manifest V3 with a compact Shadow DOM overlay (built in a later phase).
-- **Backend:** Supabase Edge Functions.
-- **Data:** Supabase PostgreSQL, Auth, and private Storage.
-- **Shared contracts:** TypeScript types for market modes, analysis requests, and signals.
+## Dashboard setup
+1. Use Node.js 22 or newer.
+2. Copy `dashboard/.env.example` to `dashboard/.env.local`.
+3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Only the publishable key belongs in the browser.
+4. From the repository root run `npm install`, then `npm run dev`.
+5. Create an account using the dashboard sign-up form. Confirm your email if Supabase email confirmation is enabled.
 
-REAL and OTC analyses are stored separately and evaluated independently. The product is an analytical aid, not an automated trading system or a guarantee of outcomes.
+## Supabase configuration
+Project ref: `ykfkhqgenvymrsyoxxaa`.
 
-## Repository status
+The `analyze-chart` Edge Function must keep JWT verification enabled. Function secrets:
+- `CLOUDFLARE_ACCOUNT_ID`
+- `CLOUDFLARE_API_TOKEN`
 
-Phase 1–2 foundation is being established. See the Supabase migration in `supabase/migrations/`.
+Never commit these secrets or put them in frontend environment variables.
 
-## Local development
+## Current workflow
+1. Sign in through Supabase Auth.
+2. Select REAL or OTC.
+3. Upload JPEG, PNG or WebP (maximum 8 MiB).
+4. Choose timeframe, expiry, payout threshold, sensitivity and indicators.
+5. The dashboard creates an analysis session, uploads the screenshot to private Storage, invokes the vision function and saves the result.
+6. Review recent signals in Signal History.
 
-Requirements: Node.js LTS, npm, and Supabase CLI.
+## Safety and known limitations
+- Confidence means visual/setup interpretation confidence, not probability of winning.
+- No trades are executed. No broker credentials are requested or stored.
+- Outcome tracking, statistical calibration/backtesting, automated candle extraction and the Manifest V3 browser extension remain unfinished.
+- Screenshots remain in private Storage until deleted. Configure retention and deletion controls before public launch.
+- Validate live inference with an authenticated account and representative REAL and OTC charts before relying on it.
 
-1. Install dependencies with `npm install`.
-2. Copy `dashboard/.env.example` to `dashboard/.env.local` and set the Supabase project URL and publishable key.
-3. Run `npm run dev`.
-
-Never put Supabase secret/service-role keys or AI provider keys in browser or extension code.
-
-## Market modes
-
-- `REAL`: live-market chart analysis, with verified market data where available.
-- `OTC`: separate screenshot/chart interpretation and separately tracked outcomes.
-
-A confidence score is not a calibrated win probability until validated against sufficiently large forward-tested samples.
+## Build checks
+```bash
+npm install
+npm run typecheck
+npm run build
+```
