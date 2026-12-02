@@ -11,7 +11,7 @@ function supabaseUrl(env, path) {
   return new URL(path.replace(/^\//, ""), env.SUPABASE_URL.replace(/\/$/, "") + "/");
 }
 function adminHeaders(env, extra = {}) {
-  return { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY, ...extra };
+  return { apikey: env.SUPABASE_SERVICE_ROLE_KEY, ...extra };
 }
 async function readJson(response) {
   const value = await response.json().catch(() => ({}));
