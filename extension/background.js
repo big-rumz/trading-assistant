@@ -1,6 +1,85 @@
 importScripts("config.js");
-const cfg=globalThis.TRADING_ASSISTANT_CONFIG||{};
-async function refreshSession(session){if(!session?.refresh_token)throw new Error("Please sign in again from the extension popup.");const r=await fetch(cfg.SUPABASE_URL+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{"Content-Type":"application/json","apikey":cfg.SUPABASE_PUBLISHABLE_KEY},body:JSON.stringify({refresh_token:session.refresh_token})});const d=await r.json();if(!r.ok)throw new Error("Session expired. Sign in again.");const next={access_token:d.access_token,refresh_token:d.refresh_token,expires_at:Math.floor(Date.now()/1000)+d.expires_in,user:d.user};await chrome.storage.local.set({session:next});return next;}
-async function callAnalysis(imageBase64,settings,session){const url=cfg.SUPABASE_URL+"/functions/v1/analyze-chart";const send=s=>fetch(url,{method:"POST",headers:{"Content-Type":"application/json","apikey":cfg.SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+s.access_token},body:JSON.stringify({imageBase64,settings})});let response=await send(session);if(response.status===401){session=await refreshSession(session);response=await send(session);}const data=await response.json();if(!response.ok)throw new Error(data.error||"Vision analysis request failed ("+response.status+").");return data;}
-async function persistResult(result,settings,session){const headers={"Content-Type":"application/json","apikey":cfg.SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+session.access_token,"Prefer":"return=representation"};const base=cfg.SUPABASE_URL+"/rest/v1";const create=await fetch(base+"/analysis_sessions",{method:"POST",headers,body:JSON.stringify({user_id:session.user.id,market_type:settings.marketType,timeframe:settings.timeframe,expiry_time:settings.expiryTime,status:"COMPLETED",detected_payout:result.detectedPayout,completed_at:new Date().toISOString(),request_metadata:{source:"browser_extension",activeIndicators:settings.activeIndicators,minPayout:settings.minPayout,sensitivity:settings.sensitivity}})});const rows=await create.json();if(!create.ok)throw new Error(rows.message||"Could not save analysis session");const sessionId=rows[0].id;const signal=await fetch(base+"/signals",{method:"POST",headers,body:JSON.stringify({session_id:sessionId,user_id:session.user.id,market_type:settings.marketType,decision:result.decision,confidence:result.confidence,recommended_expiry:result.recommendedExpiry,detected_payout:result.detectedPayout,reason:result.reason,analysis_details:{chartQuality:result.chartQuality,trend:result.trend,riskFlags:result.riskFlags,payoutGate:result.payoutGate},model_provider:"cloudflare",model_name:result.model})});if(!signal.ok){const e=await signal.json().catch(()=>({}));throw new Error(e.message||"Analysis returned but signal history could not be saved");}return sessionId;}
-chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{if(message?.type!=="ANALYZE_ACTIVE_TAB")return false;(async()=>{try{const stored=await chrome.storage.local.get(["session","settings"]);if(!stored.session?.access_token)throw new Error("Sign in from the extension popup first.");if(!stored.settings)throw new Error("Choose your market and settings first.");const tabs=await chrome.tabs.query({active:true,currentWindow:true});const tab=tabs[0];if(!tab?.id||!tab.windowId)throw new Error("No active chart tab found.");const image=await chrome.tabs.captureVisibleTab(tab.windowId,{format:"jpeg",quality:85});const result=await callAnalysis(image,stored.settings,stored.session);let historyWarning=null;try{const fresh=await chrome.storage.local.get(["session"]);await persistResult(result,stored.settings,fresh.session||stored.session);}catch(e){historyWarning=e instanceof Error?e.message:"Signal history save failed";}chrome.tabs.sendMessage(tab.id,{type:"SHOW_ANALYSIS",result}).catch(()=>{});sendResponse({ok:true,result,historyWarning});}catch(error){sendResponse({ok:false,error:error instanceof Error?error.message:"Unexpected analysis error"});}})();return true;});
+const cfg = globalThis.TRADING_ASSISTANT_CONFIG || {};
+async function currentSession() {
+  const stored = await chrome.storage.local.get(["session"]);
+  let session = stored.session;
+  if (!session?.access_token) throw new Error("Sign in from the extension popup first.");
+  if (!session.expires_at || session.expires_at < Math.floor(Date.now()/1000) + 60) {
+    if (!session.refresh_token) throw new Error("Session expired. Sign in again.");
+    const response = await fetch(cfg.SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+      method: "POST", headers: { "Content-Type": "application/json", apikey: cfg.SUPABASE_PUBLISHABLE_KEY },
+      body: JSON.stringify({ refresh_token: session.refresh_token })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error("Session expired. Sign in again.");
+    session = { access_token: data.access_token, refresh_token: data.refresh_token,
+      expires_at: Math.floor(Date.now()/1000) + data.expires_in, user: data.user };
+    await chrome.storage.local.set({ session });
+  }
+  return session;
+}
+async function workerRequest(path, options = {}) {
+  let session = await currentSession();
+  const send = s => fetch(cfg.WORKER_API_URL + path, {
+    ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}), Authorization: "Bearer " + s.access_token }
+  });
+  let response = await send(session);
+  if (response.status === 401 && session.refresh_token) {
+    const refresh = await fetch(cfg.SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+      method: "POST", headers: { "Content-Type": "application/json", apikey: cfg.SUPABASE_PUBLISHABLE_KEY },
+      body: JSON.stringify({ refresh_token: session.refresh_token })
+    });
+    const data = await refresh.json();
+    if (!refresh.ok) throw new Error("Session expired. Sign in again.");
+    session = { access_token: data.access_token, refresh_token: data.refresh_token,
+      expires_at: Math.floor(Date.now()/1000) + data.expires_in, user: data.user };
+    await chrome.storage.local.set({ session });
+    response = await send(session);
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Worker request failed (" + response.status + ").");
+  return data;
+}
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message?.type) return false;
+  (async () => {
+    if (message.type === "CAPTURE_CHART") {
+      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      const tab = tabs[0];
+      if (!tab?.id || !tab.windowId) throw new Error("No active chart tab found.");
+      const screenshot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 82 });
+      sendResponse({ ok: true, screenshot, tabId: tab.id });
+      return;
+    }
+    if (message.type === "START_ANALYSIS_JOB") {
+      const result = await workerRequest("/api/jobs", {
+        method: "POST", body: JSON.stringify({ screenshot: message.screenshot, settings: message.settings })
+      });
+      await chrome.storage.local.set({ activeJobId: result.jobId });
+      sendResponse({ ok: true, job: result });
+      return;
+    }
+    if (message.type === "GET_ANALYSIS_JOB") {
+      const id = message.jobId || (await chrome.storage.local.get(["activeJobId"])).activeJobId;
+      if (!id) { sendResponse({ ok: true, job: null }); return; }
+      const job = await workerRequest("/api/jobs/" + encodeURIComponent(id));
+      sendResponse({ ok: true, job });
+      return;
+    }
+    if (message.type === "CANCEL_ANALYSIS_JOB") {
+      const id = message.jobId || (await chrome.storage.local.get(["activeJobId"])).activeJobId;
+      if (!id) throw new Error("There is no active analysis job.");
+      const job = await workerRequest("/api/jobs/" + encodeURIComponent(id) + "/cancel", { method: "POST", body: "{}" });
+      sendResponse({ ok: true, job });
+      return;
+    }
+    if (message.type === "SHOW_ANALYSIS") {
+      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (tabs[0]?.id) chrome.tabs.sendMessage(tabs[0].id, { type: "SHOW_ANALYSIS", result: message.result }).catch(() => {});
+      sendResponse({ ok: true });
+      return;
+    }
+    sendResponse({ ok: false, error: "Unknown extension message." });
+  })().catch(error => sendResponse({ ok: false, error: error instanceof Error ? error.message : "Unexpected error." }));
+  return true;
+});
