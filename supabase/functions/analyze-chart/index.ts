@@ -48,7 +48,10 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
 
-  const expectedWorkerSecret = Deno.env.get("ANALYSIS_WORKER_SECRET");\n  const suppliedWorkerSecret = req.headers.get("x-analysis-worker-secret") ?? "";\n  if (!expectedWorkerSecret || !constantTimeEqual(suppliedWorkerSecret, expectedWorkerSecret)) {\n    return reply({ error: "Unauthorized analysis caller." }, 401);
+  const expectedWorkerSecret = Deno.env.get("ANALYSIS_WORKER_SECRET");
+  const suppliedWorkerSecret = req.headers.get("x-analysis-worker-secret") ?? "";
+  if (!expectedWorkerSecret || !constantTimeEqual(suppliedWorkerSecret, expectedWorkerSecret)) {
+    return reply({ error: "Unauthorized analysis caller." }, 401);
   }
 
   const account = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
