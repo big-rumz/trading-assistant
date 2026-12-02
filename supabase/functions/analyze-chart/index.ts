@@ -1,0 +1,159 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+const MODEL = "@cf/qwen/qwen3.8-27b";
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
+const TIMEFRAMES = new Set(["S5", "S15", "S30", "M1", "M3", "M5", "M15"]);
+const EXPIRIES = new Set(["30s", "1m", "2m", "3m", "5m"]);
+const SENSITIVITIES = new Set(["CONSERVATIVE", "BALANCED", "AGGRESSIVE"]);
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { ...cors, "Content-Type": "application/json" },
+});
+const record = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function imageDataUrl(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const m = v.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\r\n]+)$/);
+  if (!m || !ALLOWED_MIME.has(m[1])) return null;
+  const b64 = m[2].replace(/\s/g, "");
+  const bytes = Math.floor(b64.length * 3 / 4);
+  return bytes > 0 && bytes <= MAX_IMAGE_BYTES ? "data:" + m[1] + ";base64," + b64 : null;
+}
+
+function responseText(v: unknown): string | null {
+  if (!record(v)) return null;
+  if (Array.isArray(v.choices) && record(v.choices[0]) && record(v.choices[0].message)
+      && typeof v.choices[0].message.content === "string") return v.choices[0].message.content;
+  if (typeof v.response === "string") return v.response;
+  return null;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+
+  const account = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
+  const token = Deno.env.get("CLOUDFLARE_API_TOKEN");
+  if (!account || !token) return reply({ error: "Cloudflare Workers AI server secrets are not configured." }, 503);
+  if (Number(req.headers.get("content-length") ?? "0") > 11 * 1024 * 1024) {
+    return reply({ error: "Request is too large." }, 413);
+  }
+
+  let body: unknown;
+  try { body = await req.json(); } catch { return reply({ error: "Invalid JSON body." }, 400); }
+  if (!record(body) || !record(body.settings)) return reply({ error: "Expected imageBase64 and settings." }, 400);
+
+  const image = imageDataUrl(body.imageBase64);
+  if (!image) return reply({ error: "Use a JPEG, PNG or WebP data URL under 8 MiB." }, 400);
+
+  const s = body.settings;
+  const market = s.marketType;
+  const timeframe = s.timeframe;
+  const expiry = s.expiryTime;
+  const sensitivity = s.sensitivity ?? "CONSERVATIVE";
+  const payout = Number(s.minPayout ?? 80);
+  const indicators = Array.isArray(s.activeIndicators)
+    ? s.activeIndicators.filter((x): x is string => typeof x === "string").slice(0, 12)
+    : [];
+  if (market !== "REAL" && market !== "OTC") return reply({ error: "marketType must be REAL or OTC." }, 400);
+  if (typeof timeframe !== "string" || !TIMEFRAMES.has(timeframe)) return reply({ error: "Unsupported timeframe." }, 400);
+  if (typeof expiry !== "string" || !EXPIRIES.has(expiry)) return reply({ error: "Unsupported expiryTime." }, 400);
+  if (typeof sensitivity !== "string" || !SENSITIVITIES.has(sensitivity)) return reply({ error: "Unsupported sensitivity." }, 400);
+  if (!Number.isFinite(payout) || payout < 0 || payout > 100) return reply({ error: "minPayout must be between 0 and 100." }, 400);
+
+  const prompt = [
+    "You are a cautious technical-chart image analyst. Analyze only what is visible; never invent prices, candles, indicators or payout values.",
+    "Market mode: " + market + ". Treat REAL and OTC as distinct markets. Do not assume OTC prices correspond to an external exchange.",
+    "Requested timeframe: " + timeframe + ". Expiry: " + expiry + ". Minimum payout: " + payout + "%. Sensitivity: " + sensitivity + ". Indicators selected: " + indicators.join(", "),
+    "If the chart is blurry, cropped, obstructed, lacks enough candle history or is ambiguous, return WAIT.",
+    "Return ONLY JSON with keys: decision (CALL|PUT|WAIT), confidence (0-100), recommendedExpiry (30s|1m|2m|3m|5m), detectedPayout (number or null), reason (string), chartQuality (GOOD|LIMITED|POOR), trend (BULLISH|BEARISH|SIDEWAYS|UNCLEAR), riskFlags (string array).",
+    "Confidence measures confidence in visual interpretation/setup quality, NOT probability of winning. Never promise profit. If payout is not clearly legible use null."
+  ].join("\n");
+
+  let upstream: Response;
+  try {
+    upstream = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: MODEL,
+        temperature: 0.1,
+        max_tokens: 700,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: prompt },
+          { role: "user", content: [
+            { type: "text", text: "Analyze this chart screenshot and return the requested JSON." },
+            { type: "image_url", image_url: { url: image } }
+          ]}
+        ]
+      }),
+      signal: AbortSignal.timeout(45000)
+    });
+  } catch {
+    return reply({ error: "Cloudflare AI request failed or timed out." }, 502);
+  }
+
+  const upstreamBody: unknown = await upstream.json().catch(() => null);
+  if (!upstream.ok) {
+    console.error("Cloudflare Workers AI error status:", upstream.status);
+    return reply({ error: "Vision model temporarily unavailable.", providerStatus: upstream.status }, 502);
+  }
+
+  const raw = responseText(upstreamBody);
+  if (!raw) return reply({ error: "Vision model returned no readable response. No signal generated." }, 502);
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw.trim()); } catch {
+    return reply({ error: "Vision model response was not valid JSON. No signal generated." }, 502);
+  }
+  if (!record(parsed)) return reply({ error: "Invalid model response. No signal generated." }, 502);
+
+  const decision = parsed.decision;
+  const confidence = Number(parsed.confidence);
+  const recommendedExpiry = typeof parsed.recommendedExpiry === "string" && EXPIRIES.has(parsed.recommendedExpiry)
+    ? parsed.recommendedExpiry : expiry;
+  const detectedPayout = parsed.detectedPayout == null ? null : Number(parsed.detectedPayout);
+  const reason = typeof parsed.reason === "string" ? parsed.reason.slice(0, 1000) : "";
+  const quality = ["GOOD", "LIMITED", "POOR"].includes(String(parsed.chartQuality)) ? parsed.chartQuality : "LIMITED";
+
+  if (!["CALL", "PUT", "WAIT"].includes(String(decision)) ||
+      !Number.isFinite(confidence) || confidence < 0 || confidence > 100 ||
+      (detectedPayout !== null && (!Number.isFinite(detectedPayout) || detectedPayout < 0 || detectedPayout > 100)) ||
+      !reason) return reply({ error: "Model returned invalid signal fields. No signal generated." }, 502);
+
+  // Enforce payout eligibility in code, not by relying on the vision model to obey the prompt.
+  // If payout cannot be read, eligibility is unverified and the only safe result is WAIT.
+  const payoutEligible = detectedPayout !== null && detectedPayout >= payout;
+  const payoutGate = detectedPayout === null ? "UNKNOWN" : payoutEligible ? "PASS" : "FAIL";
+  const finalDecision = quality === "POOR" || !payoutEligible ? "WAIT" : decision;
+  const finalReason = !payoutEligible
+    ? detectedPayout === null
+      ? reason + " Payout could not be verified against the " + payout + "% minimum, so the result is WAIT."
+      : reason + " Detected payout " + detectedPayout + "% is below the configured " + payout + "% minimum, so the result is WAIT."
+    : quality === "POOR" ? reason + " Chart quality is poor, so the result is WAIT." : reason;
+  const riskFlags = Array.isArray(parsed.riskFlags)
+    ? parsed.riskFlags.filter((x) => typeof x === "string").slice(0, 8)
+    : [];
+  if (!payoutEligible) riskFlags.push(payoutGate === "UNKNOWN" ? "PAYOUT_NOT_VERIFIED" : "PAYOUT_BELOW_MINIMUM");
+
+  return reply({
+    decision: finalDecision,
+    confidence: quality === "POOR" ? Math.min(confidence, 25) : confidence,
+    recommendedExpiry,
+    detectedPayout,
+    payoutGate,
+    reason: finalReason,
+    chartQuality: quality,
+    trend: parsed.trend ?? "UNCLEAR",
+    riskFlags: riskFlags.slice(0, 10),
+    marketType: market,
+    model: MODEL,
+    disclaimer: "AI chart interpretation is uncertain. Confidence is not a win probability. Verify independently and use demo testing before risking money."
+  });
+});

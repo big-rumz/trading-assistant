@@ -1,34 +1,61 @@
 # Trading Assistant
 
-A mobile-friendly chart analysis assistant for **REAL** and **OTC** markets.
+A mobile-first chart-analysis workspace for Pocket Option-style screenshots. REAL and OTC are explicitly separated in settings and signal history.
 
-## Architecture
+## Stack
+- Dashboard: React 19, Vite, TypeScript, Tailwind CSS 4 and Lucide.
+- Backend: Supabase Auth, PostgreSQL, private Storage and Edge Functions.
+- Vision: Cloudflare Workers AI `@cf/qwen/qwen3.8-27b`.
+- Cloudflare credentials stay in Supabase Function Secrets, never in the browser.
 
-- **Dashboard:** React + Vite + TypeScript, Tailwind CSS, shadcn/ui conventions, and Lucide icons.
-- **Browser extension:** Manifest V3 with a compact Shadow DOM overlay (built in a later phase).
-- **Backend:** Supabase Edge Functions.
-- **Data:** Supabase PostgreSQL, Auth, and private Storage.
-- **Shared contracts:** TypeScript types for market modes, analysis requests, and signals.
+## Dashboard setup
+1. Use Node.js 22 or newer.
+2. Copy `dashboard/.env.example` to `dashboard/.env.local`.
+3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Only the publishable key belongs in the browser.
+4. From the repository root run `npm install`, then `npm run dev`.
+5. Create an account using the dashboard sign-up form. Confirm your email if Supabase email confirmation is enabled.
 
-REAL and OTC analyses are stored separately and evaluated independently. The product is an analytical aid, not an automated trading system or a guarantee of outcomes.
+## Supabase configuration
+Project ref: `ykfkhqgenvymrsyoxxaa`.
 
-## Repository status
+The `analyze-chart` Edge Function must keep JWT verification enabled. Function secrets:
+- `CLOUDFLARE_ACCOUNT_ID`
+- `CLOUDFLARE_API_TOKEN`
 
-Phase 1–2 foundation is being established. See the Supabase migration in `supabase/migrations/`.
+Never commit these secrets or put them in frontend environment variables.
 
-## Local development
+## Current workflow
+1. Sign in through Supabase Auth.
+2. Select REAL or OTC.
+3. Upload JPEG, PNG or WebP (maximum 8 MiB).
+4. Choose timeframe, expiry, payout threshold, sensitivity and indicators.
+5. The dashboard creates an analysis session, uploads the screenshot to private Storage, invokes the vision function and saves the result.
+6. Review recent signals in Signal History.
 
-Requirements: Node.js LTS, npm, and Supabase CLI.
+## Safety and known limitations
+- Confidence means visual/setup interpretation confidence, not probability of winning.
+- No trades are executed. No broker credentials are requested or stored.
+- Outcome tracking, statistical calibration/backtesting, automated candle extraction and the Manifest V3 browser extension remain unfinished.
+- Screenshots remain in private Storage until deleted. Configure retention and deletion controls before public launch.
+- Validate live inference with an authenticated account and representative REAL and OTC charts before relying on it.
 
-1. Install dependencies with `npm install`.
-2. Copy `dashboard/.env.example` to `dashboard/.env.local` and set the Supabase project URL and publishable key.
-3. Run `npm run dev`.
+## Build checks
+```bash
+npm install
+npm run typecheck
+npm run build
+```
 
-Never put Supabase secret/service-role keys or AI provider keys in browser or extension code.
+## Browser extension (Manifest V3 MVP)
 
-## Market modes
+The `extension/` folder contains a capture-and-analyze extension for Chromium browsers that support Manifest V3 content scripts and extension popups.
 
-- `REAL`: live-market chart analysis, with verified market data where available.
-- `OTC`: separate screenshot/chart interpretation and separately tracked outcomes.
+1. In `extension/config.js`, replace `YOUR_SUPABASE_PUBLISHABLE_KEY` with the project's Supabase publishable key. This is a browser-safe key; do not use a secret/service-role key.
+2. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select the repository's `extension/` folder.
+3. Sign in from the extension popup using the same Supabase Auth account used in the dashboard.
+4. Open a Pocket Option chart, choose the correct REAL or OTC mode and settings in the extension popup, then choose **Capture & analyze current chart**.
+5. The extension captures the visible tab, calls the authenticated Edge Function, displays the result in the page's draggable Shadow DOM panel, and writes the session/signal to the signed-in user's history.
 
-A confidence score is not a calibrated win probability until validated against sufficiently large forward-tested samples.
+The current content-script match pattern targets `*.pocketoption.com`. Confirm the actual chart host used by your account before loading the extension. Android browser support depends on whether that browser supports installing desktop-style Manifest V3 extensions; this has not been device-tested.
+
+The extension does not place trades or access broker credentials. The chart screenshot is sent to the Supabase Edge Function for inference and is not uploaded to Storage by the extension MVP. The dashboard upload flow stores screenshots in the private bucket.
