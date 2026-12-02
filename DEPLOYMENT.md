@@ -132,3 +132,49 @@ Use the secret key only as a Cloudflare Worker secret. Never put it in GitHub so
 The scheduled handler reads at most one `analysis_jobs` row and does not modify application data. Check **Workers & Pages → trading-assistant → Settings → Triggers → Cron Triggers** and confirm both UTC schedule entries are present after deployment. Cron execution history is available under the Worker's Trigger Events / Cron Events.
 
 This activity is a best-effort keep-alive, not a Supabase guarantee against inactivity pausing. If the project is on a plan that pauses after inactivity, verify its current plan and pause policy separately.
+
+## 8. Durable chart-analysis jobs
+
+The extension now sends screenshot jobs to the landing Worker API. The Worker uploads each screenshot to the private `chart-screenshots` bucket, creates an `analysis_jobs` row, and starts the `trading-assistant-analysis` Cloudflare Workflow. The Workflow calls the existing Qwen-backed `analyze-chart` function and atomically saves the analysis session and signal. The popup polls job status and reconnects using the saved job ID when reopened. Closing the popup does not cancel the job; use **Cancel analysis job** to request cancellation.
+
+### Required shared secret
+
+The analysis function is configured for server-to-server authentication. Create a long random secret (at least 32 random bytes) using a password manager or secure secret generator. Configure the exact same value in both places:
+
+1. **Cloudflare → Workers & Pages → trading-assistant → Settings → Variables and Secrets**: add `ANALYSIS_WORKER_SECRET` as a **Secret**.
+2. **Supabase → Project Settings → Edge Functions → Secrets**: add `ANALYSIS_WORKER_SECRET` with the same value.
+
+Do not put this value in GitHub, extension/config.js, dashboard build variables, or this document. Do not send it in chat. The existing `SUPABASE_SERVICE_ROLE_KEY` must also remain a Cloudflare Worker secret. `SUPABASE_URL` may remain a regular Worker variable.
+
+### Deploy the Supabase function
+
+The function now checks `x-analysis-worker-secret` itself. Its Supabase gateway JWT verification is disabled in `supabase/config.toml` so that the trusted Workflow can call it without carrying an expiring user JWT. The function rejects requests without the shared secret. After configuring the Supabase secret, deploy the function from the repository root:
+
+```bash
+supabase functions deploy analyze-chart --no-verify-jwt
+```
+
+Do not remove the secret check in `supabase/functions/analyze-chart/index.ts`. Do not expose the shared secret to the extension.
+
+### Deploy the Worker and Workflow
+
+The `worker/wrangler.toml` file declares the `ANALYSIS_WORKFLOW` binding and `AnalysisWorkflow` class. Deploy the landing Worker from the existing Workers Build configured with root directory `worker` and deploy command `npx wrangler deploy`. Confirm the deployment log reports a successful Workflow binding/class deployment. Keep these Worker values configured:
+
+- `SUPABASE_URL` (regular variable)
+- `SUPABASE_SERVICE_ROLE_KEY` (Secret)
+- `ANALYSIS_WORKER_SECRET` (Secret)
+
+The existing cron schedule remains 07:00 and 20:00 Lagos time. The extension's `WORKER_API_URL` points to the landing Worker URL; do not change it unless the Worker hostname changes.
+
+### Database migration
+
+The migration `supabase/migrations/20261202210000_durable_analysis_jobs_and_atomic_completion.sql` defines the durable jobs table, Realtime publication, and the atomic `complete_analysis_job` RPC. The table and publication were provisioned in the connected Supabase project, and the atomic RPC was applied there during implementation. When syncing a fresh environment, apply the repository migrations before deploying the Worker. The RPC grants execution only to `service_role`.
+
+### Job API
+
+- `POST /api/jobs`: authenticated screenshot upload and Workflow start.
+- `GET /api/jobs/{jobId}`: authenticated status/result retrieval; users can only retrieve their own jobs.
+- `POST /api/jobs/{jobId}/cancel`: authenticated cancellation request.
+
+The Workflow event contains only the job ID; the screenshot remains in private Supabase Storage. The Worker does not send the service-role key or shared secret to the browser. Signal persistence is performed by a single database transaction that locks the job row and refuses to save a signal if cancellation was requested first.
+
