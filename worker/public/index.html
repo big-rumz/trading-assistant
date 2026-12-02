@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111d">
+  <meta name="description" content="Trading Assistant — AI-assisted Pocket Option chart analysis for REAL and OTC markets.">
+  <title>Trading Assistant — Read the chart. Trade with discipline.</title>
+  <style>
+    :root{color-scheme:dark;--bg:#07111d;--panel:#0e1c2b;--line:#1e3548;--text:#edf5fb;--muted:#9aafc1;--mint:#5ce0b2;--cyan:#60c8dc;--gold:#e9c47b}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 75% 0%,#123448 0,transparent 34rem),radial-gradient(ellipse at 0% 40%,#0c302e 0,transparent 28rem),var(--bg);color:var(--text);font:16px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    a{color:inherit}.wrap{width:min(1120px,calc(100% - 40px));margin:auto}.nav{height:76px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff12}.brand{display:flex;align-items:center;gap:11px;font-weight:850;letter-spacing:.08em;font-size:13px}.logo{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(145deg,var(--mint),#269eaa);color:#06141a;font-weight:950;font-size:15px;box-shadow:0 8px 28px #39c9a333}.navlinks{display:flex;gap:26px;color:var(--muted);font-size:13px}.navlinks a{text-decoration:none}.navlinks a:hover{color:var(--mint)}
+    .hero{padding:76px 0 64px;display:grid;grid-template-columns:1.05fr .95fr;gap:46px;align-items:center}.eyebrow{display:inline-flex;align-items:center;gap:8px;color:var(--mint);font-size:11px;font-weight:850;letter-spacing:.17em;text-transform:uppercase}.dot{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 14px var(--mint)}h1{font-size:clamp(42px,6vw,68px);line-height:1.03;letter-spacing:-.055em;margin:19px 0 20px;max-width:660px}h1 em{font-style:normal;color:var(--mint)}.lead{max-width:560px;color:#b1c2d0;font-size:17px;line-height:1.75}.actions{display:flex;flex-wrap:wrap;gap:12px;margin:30px 0 18px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;border-radius:12px;padding:13px 19px;text-decoration:none;font-size:14px;font-weight:850;transition:transform .2s,filter .2s}.btn:hover{transform:translateY(-2px);filter:brightness(1.08)}.primary{background:linear-gradient(110deg,var(--mint),#55c9d3);color:#06151a;box-shadow:0 10px 30px #45d4b12b}.secondary{border:1px solid #345166;background:#102235;color:#e8f3f8}.smallnote{font-size:11px;color:#8199ab}
+    .visual{position:relative;border:1px solid #315066;background:linear-gradient(150deg,#132a3cdd,#0a1724ee);border-radius:25px;padding:22px;box-shadow:0 28px 90px #0007;overflow:hidden}.visual:before{content:"";position:absolute;width:250px;height:250px;right:-90px;top:-120px;background:#45d6b522;filter:blur(28px);border-radius:50%}.visualhead{display:flex;justify-content:space-between;align-items:center;color:#9cb3c4;font-size:11px;letter-spacing:.12em;text-transform:uppercase}.live{color:var(--mint);font-weight:800}.chart{height:200px;margin:25px 0 18px;position:relative;border-radius:13px;background:repeating-linear-gradient(to bottom,transparent 0 48px,#ffffff0c 49px 50px),repeating-linear-gradient(to right,transparent 0 57px,#ffffff09 58px 59px),#091724;overflow:hidden}.chart svg{width:100%;height:100%}.signal{display:flex;align-items:center;justify-content:space-between;padding:15px;border:1px solid #294b4a;background:#102a2a;border-radius:13px}.signal strong{font-size:22px;color:var(--mint);letter-spacing:.08em}.signal small{display:block;color:#94adba;font-size:10px;letter-spacing:.1em}.signal .conf{text-align:right;color:#d9e9ee;font-weight:800}.signal .conf small{font-weight:500}.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}.chip{border:1px solid #284257;border-radius:8px;padding:5px 9px;color:#a8bdcc;font-size:10px}
+    .trust{border-top:1px solid #ffffff12;border-bottom:1px solid #ffffff12;padding:18px 0;display:flex;justify-content:center;gap:36px;flex-wrap:wrap;color:#91a9b9;font-size:12px}.trust span{display:flex;align-items:center;gap:8px}.trust b{color:var(--mint);font-weight:700}
+    section.block{padding:76px 0}.sectionhead{max-width:680px;margin-bottom:30px}.sectionhead h2{font-size:clamp(28px,4vw,40px);line-height:1.15;letter-spacing:-.035em;margin:12px 0}.sectionhead p{color:var(--muted);margin:0}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.card{background:linear-gradient(145deg,#102235,#0b1927);border:1px solid var(--line);border-radius:17px;padding:22px}.ico{width:39px;height:39px;display:grid;place-items:center;border-radius:12px;background:#163b3a;color:var(--mint);font-size:19px}.card h3{font-size:16px;margin:15px 0 7px}.card p{font-size:13px;line-height:1.7;color:var(--muted);margin:0}
+    .setup{display:grid;grid-template-columns:.8fr 1.2fr;gap:40px;align-items:start}.setupaside{padding:24px;border:1px solid #315066;background:#102235;border-radius:18px}.setupaside h3{margin:0 0 8px}.setupaside p{font-size:13px;color:var(--muted)}.steps{display:grid;gap:13px}.step{display:grid;grid-template-columns:34px 1fr;gap:14px;padding:17px;border-bottom:1px solid #ffffff12}.num{width:31px;height:31px;display:grid;place-items:center;border:1px solid #35685f;border-radius:10px;color:var(--mint);font-weight:850}.step h3{font-size:14px;margin:0 0 4px}.step p{font-size:12px;color:var(--muted);margin:0;line-height:1.7}.notice{border:1px solid #5a4b2c;background:#292418;color:#e8d6a7;border-radius:13px;padding:15px 17px;font-size:12px;line-height:1.7;margin-top:18px}.notice strong{color:#ffe2a1}
+    .cta{border:1px solid #315c5a;border-radius:22px;padding:32px;background:radial-gradient(ellipse at 90% 0%,#1a5b5133,transparent 55%),linear-gradient(120deg,#102c34,#102135);display:flex;justify-content:space-between;align-items:center;gap:25px}.cta h2{margin:0 0 7px;font-size:27px;letter-spacing:-.03em}.cta p{margin:0;color:var(--muted);font-size:13px}.footer{padding:30px 0 45px;border-top:1px solid #ffffff12;color:#8098a9;font-size:11px;margin-top:70px}.footrow{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}.footer a{color:#a9c5d2}.disclaimer{max-width:780px;margin-top:12px;line-height:1.7}
+    @media(max-width:800px){.hero{grid-template-columns:1fr;padding:54px 0 45px;gap:28px}.visual{max-width:560px}.cards{grid-template-columns:1fr}.setup{grid-template-columns:1fr;gap:20px}.navlinks{gap:13px}.navlinks a:nth-child(1){display:none}.cta{align-items:flex-start;flex-direction:column}.trust{gap:15px 24px}}
+    @media(max-width:430px){.wrap{width:min(100% - 28px,1120px)}.nav{height:66px}.navlinks{font-size:11px}.hero{padding-top:42px}h1{font-size:43px}.lead{font-size:15px}.visual{padding:15px}.chart{height:165px}.trust{justify-content:flex-start}.block{padding:55px 0!important}}
+  </style>
+</head>
+<body>
+  <header class="wrap nav">
+    <a class="brand" href="#" aria-label="Trading Assistant home"><span class="logo">TA</span><span>TRADING ASSISTANT</span></a>
+    <nav class="navlinks" aria-label="Main navigation"><a href="#features">Features</a><a href="#install">Quetta setup</a><a href="https://github.com/big-rumz/trading-assistant" target="_blank" rel="noreferrer">GitHub ↗</a></nav>
+  </header>
+  <main>
+    <div class="wrap hero">
+      <div>
+        <span class="eyebrow"><span class="dot"></span> Chart intelligence · REAL + OTC</span>
+        <h1>Read the chart.<br><em>Trade with discipline.</em></h1>
+        <p class="lead">A focused chart-analysis companion for Pocket Option. Capture the chart you are viewing, review an AI-assisted setup, and keep REAL and OTC analysis clearly separated.</p>
+        <div class="actions">
+          <a class="btn primary" href="/download">↓ Get the extension package</a>
+          <a class="btn secondary" href="#install">How to use on Quetta <span aria-hidden="true">↗</span></a>
+        </div>
+        <p class="smallnote">Pre-release package · Android browser compatibility is being validated.</p>
+      </div>
+      <div class="visual" aria-label="Illustrative chart analysis panel">
+        <div class="visualhead"><span>Chart analysis preview</span><span class="live">● SYSTEM READY</span></div>
+        <div class="chart">
+          <svg viewBox="0 0 520 200" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#55dcb0" stop-opacity=".22"/><stop offset="1" stop-color="#55dcb0" stop-opacity="0"/></linearGradient></defs>
+            <path d="M0 150 L30 139 L55 146 L83 119 L110 126 L137 105 L165 115 L192 90 L220 103 L247 83 L275 92 L303 65 L330 77 L358 58 L385 70 L412 48 L440 60 L470 31 L520 39 L520 200 L0 200Z" fill="url(#area)"/>
+            <path d="M0 150 L30 139 L55 146 L83 119 L110 126 L137 105 L165 115 L192 90 L220 103 L247 83 L275 92 L303 65 L330 77 L358 58 L385 70 L412 48 L440 60 L470 31 L520 39" fill="none" stroke="#5ce0b2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M0 166 C90 151 125 150 195 128 S315 111 390 90 S470 81 520 65" fill="none" stroke="#62c9db" stroke-width="1.7" stroke-dasharray="5 5" opacity=".8"/>
+          </svg>
+        </div>
+        <div class="signal"><div><small>ILLUSTRATIVE OUTPUT</small><strong>WAIT</strong></div><div class="conf">—%<small>Interpretation confidence</small></div></div>
+        <div class="chips"><span class="chip">REAL / OTC separation</span><span class="chip">Payout threshold</span><span class="chip">No auto-trading</span></div>
+      </div>
+    </div>
+    <div class="trust"><span><b>✓</b> Supabase authentication</span><span><b>✓</b> Cloudflare Workers AI backend</span><span><b>✓</b> No broker password required</span></div>
+    <section class="wrap block" id="features">
+      <div class="sectionhead"><span class="eyebrow">Built for a deliberate workflow</span><h2>Clarity before a decision.</h2><p>Keep the workflow simple: choose the market, inspect the chart, and treat the analysis as one input—not a promise of an outcome.</p></div>
+      <div class="cards">
+        <article class="card"><div class="ico">⌁</div><h3>REAL and OTC kept distinct</h3><p>Select the market type before analysis. The setting is carried into the saved session and signal history.</p></article>
+        <article class="card"><div class="ico">◈</div><h3>Visual chart interpretation</h3><p>Capture the active chart and request an AI-assisted read with timeframe, expiry, payout and sensitivity settings.</p></article>
+        <article class="card"><div class="ico">▤</div><h3>Review your signal history</h3><p>Authenticated sessions and analysis results can be saved to your Trading Assistant account for later review.</p></article>
+      </div>
+    </section>
+    <section class="wrap block" id="install">
+      <div class="sectionhead"><span class="eyebrow">Android · Quetta Browser</span><h2>Get ready to use it on your phone.</h2><p>Quetta supports many Chrome Web Store extensions on Android. This project’s extension is still a pre-release build, so it must pass compatibility testing and be distributed through a supported installation route before it can be installed like a normal store extension.</p></div>
+      <div class="setup">
+        <aside class="setupaside"><h3>Quetta installation route</h3><p>Use Quetta’s Extensions menu to browse and install supported store listings. A downloaded source ZIP is not the same as a store install or a signed CRX package.</p><a class="btn secondary" href="https://www.quetta.net/solutions/android-extension-quick-start" target="_blank" rel="noreferrer">Quetta's official quick guide ↗</a></aside>
+        <div class="steps">
+          <div class="step"><span class="num">1</span><div><h3>Download the pre-release source package</h3><p>Use the package link above. It currently downloads the project source archive from GitHub; extract it and locate the <code>extension</code> folder for review.</p></div></div>
+          <div class="step"><span class="num">2</span><div><h3>Install through a supported Quetta source</h3><p>Open Quetta → menu → Extensions. The public store listing is not published yet, so the final store-install button will be added after compatibility testing and publication.</p></div></div>
+          <div class="step"><span class="num">3</span><div><h3>Sign in and select the correct market</h3><p>Once the extension is available in Quetta, sign in with your Trading Assistant account. Select REAL or OTC, timeframe, expiry and minimum payout before capturing a chart.</p></div></div>
+          <div class="step"><span class="num">4</span><div><h3>Test before relying on analysis</h3><p>Verify that capture, authentication and signal history work on your Pocket Option chart. No trades are placed automatically.</p></div></div>
+        </div>
+      </div>
+      <div class="notice"><strong>Current release status:</strong> the extension source is in the repository, but it has not yet been verified on your Quetta installation or published to the Chrome Web Store. Do not treat the source ZIP as a one-tap Android installer.</div>
+    </section>
+    <section class="wrap">
+      <div class="cta"><div><h2>Start with the pre-release package.</h2><p>Inspect the extension source and follow the Quetta compatibility steps.</p></div><a class="btn primary" href="/download">Download source ZIP ↓</a></div>
+    </section>
+  </main>
+  <footer class="wrap footer">
+    <div class="footrow"><span>© 2026 Trading Assistant · Chart intelligence companion</span><span><a href="https://github.com/big-rumz/trading-assistant" target="_blank" rel="noreferrer">Source repository</a> · <a href="https://www.quetta.net/solutions/android-extension-quick-start" target="_blank" rel="noreferrer">Quetta help</a></span></div>
+    <p class="disclaimer">Trading Assistant provides AI-assisted chart interpretation for informational purposes only. Confidence is not a probability of winning, and no signal guarantees a result. Trading binary options and other leveraged or speculative products involves substantial risk. You are responsible for your own decisions. The extension does not execute trades or request broker login credentials.</p>
+  </footer>
+</body>
+</html>
