@@ -2,6 +2,9 @@ name = "trading-assistant"
 main = "src/index.js"
 compatibility_date = "2026-12-02"
 
+[vars]
+SUPABASE_URL = "https://ykfkhqgenvymrsyoxxaa.supabase.co"
+
 [assets]
 directory = "./public"
 binding = "ASSETS"
