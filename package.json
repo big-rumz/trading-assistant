@@ -1,0 +1,12 @@
+{
+  "name": "trading-assistant",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["dashboard"],
+  "scripts": {
+    "dev": "npm --workspace dashboard run dev",
+    "build": "npm --workspace dashboard run build",
+    "typecheck": "npm --workspace dashboard run typecheck"
+  }
+}
