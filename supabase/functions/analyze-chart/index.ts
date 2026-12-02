@@ -8,7 +8,7 @@ const EXPIRIES = new Set(["30s", "1m", "2m", "3m", "5m"]);
 const SENSITIVITIES = new Set(["CONSERVATIVE", "BALANCED", "AGGRESSIVE"]);
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-analysis-worker-secret",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
@@ -34,9 +34,19 @@ function responseText(v: unknown): string | null {
   return null;
 }
 
+function constantTimeEqual(a: string, b: string): boolean {
+  const encoder = new TextEncoder();
+  const aa = encoder.encode(a);
+  const bb = encoder.encode(b);
+  let diff = aa.length ^ bb.length;
+  const length = Math.max(aa.length, bb.length);
+  for (let i = 0; i < length; i++) diff |= (aa[i] ?? 0) ^ (bb[i] ?? 0);
+  return diff === 0;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+  if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);\n\n  const expectedWorkerSecret = Deno.env.get("ANALYSIS_WORKER_SECRET");\n  const suppliedWorkerSecret = req.headers.get("x-analysis-worker-secret") ?? "";\n  if (!expectedWorkerSecret || !constantTimeEqual(suppliedWorkerSecret, expectedWorkerSecret)) {\n    return reply({ error: "Unauthorized analysis caller." }, 401);\n  }
 
   const account = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
   const token = Deno.env.get("CLOUDFLARE_API_TOKEN");
