@@ -35,6 +35,16 @@ async function updateJob(env, id, patch) {
   });
   if (!response.ok) throw new Error("Could not update analysis job (" + response.status + "): " + (await response.text()).slice(0, 300));
 }
+async function updateJobIfStatuses(env, id, statuses, patch) {
+  const filter = statuses.join(",");
+  const response = await fetch(supabaseUrl(env, "/rest/v1/analysis_jobs?id=eq." + encodeURIComponent(id) + "&status=in.(" + filter + ")"), {
+    method: "PATCH",
+    headers: adminHeaders(env, { "Content-Type": "application/json", Prefer: "return=representation" }),
+    body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() })
+  });
+  const rows = await readJson(response);
+  return rows[0] || null;
+}
 async function getJob(env, id) {
   const response = await fetch(supabaseUrl(env, "/rest/v1/analysis_jobs?id=eq." + encodeURIComponent(id) + "&select=*"), { headers: adminHeaders(env) });
   const rows = await readJson(response);
@@ -101,6 +111,7 @@ export default {
           const screenshotPath = await putScreenshot(env, id, body.screenshot);
           await updateJob(env, id, { screenshot_path: screenshotPath, status: "QUEUED", stage: "Queued for analysis", progress: 20 });
           await env.ANALYSIS_WORKFLOW.create({ id, params: { jobId: id } });
+          await updateJob(env, id, { workflow_instance_id: id });
           return json({ jobId: id, status: "QUEUED", stage: "Queued for analysis", progress: 20 }, 202);
         } catch (error) {
           await updateJob(env, id, { status: "FAILED", stage: "Could not start analysis", error_code: "START_FAILED", error_message: String(error.message || error), completed_at: new Date().toISOString() }).catch(() => {});
@@ -115,8 +126,11 @@ export default {
       if (!job || job.user_id !== user.id) return json({ error: "Job not found." }, 404);
       if (match[2] && request.method === "POST") {
         if (["COMPLETED", "FAILED", "CANCELLED"].includes(job.status)) return json({ jobId: id, status: job.status });
-        await updateJob(env, id, { status: "CANCEL_REQUESTED", stage: "Cancellation requested", cancel_requested_at: new Date().toISOString() });
-        return json({ jobId: id, status: "CANCEL_REQUESTED" }, 202);
+        const changed = await updateJobIfStatuses(env, id, ["QUEUED", "UPLOADING", "ANALYZING", "SAVING"], {
+          status: "CANCEL_REQUESTED", stage: "Cancellation requested", cancel_requested_at: new Date().toISOString()
+        });
+        const latest = changed || await getJob(env, id);
+        return json({ jobId: id, status: latest.status }, latest.status === "CANCEL_REQUESTED" ? 202 : 200);
       }
       if (request.method !== "GET") return json({ error: "Method not allowed." }, 405);
       const latest = await getJob(env, id);
@@ -153,7 +167,13 @@ export class AnalysisWorkflow extends WorkflowEntrypoint {
     if (await cancelled()) { await updateJob(env, jobId, { status: "CANCELLED", stage: "Cancelled", progress: 0, completed_at: new Date().toISOString() }); return; }
 
     try {
-      await step.do("mark-analyzing", async () => updateJob(env, jobId, { status: "ANALYZING", stage: "Analyzing chart with Qwen", progress: 40, started_at: new Date().toISOString() }));
+      const marked = await step.do("mark-analyzing", async () => updateJobIfStatuses(env, jobId, ["QUEUED"], {
+        status: "ANALYZING", stage: "Analyzing chart with Qwen", progress: 40, started_at: new Date().toISOString()
+      }));
+      if (!marked && await cancelled()) {
+        await updateJob(env, jobId, { status: "CANCELLED", stage: "Cancelled", progress: 0, completed_at: new Date().toISOString() });
+        return;
+      }
       const result = await step.do("qwen-chart-analysis", { retries: { limit: 2, delay: "5 seconds", backoff: "exponential" }, timeout: "60 seconds" }, async () => {
         const current = await getJob(env, jobId);
         if (!current || current.status === "CANCEL_REQUESTED" || current.status === "CANCELLED") return null;
@@ -178,7 +198,11 @@ export class AnalysisWorkflow extends WorkflowEntrypoint {
         await updateJob(env, jobId, { status: "CANCELLED", stage: "Cancelled", progress: 0, completed_at: new Date().toISOString() });
         return;
       }
-      await updateJob(env, jobId, { status: "SAVING", stage: "Saving signal history", progress: 80 });
+      const saving = await updateJobIfStatuses(env, jobId, ["ANALYZING"], { status: "SAVING", stage: "Saving signal history", progress: 80 });
+      if (!saving && await cancelled()) {
+        await updateJob(env, jobId, { status: "CANCELLED", stage: "Cancelled", progress: 0, completed_at: new Date().toISOString() });
+        return;
+      }
       const sessionId = await step.do("save-signal-history-atomically", async () => saveAnalysis(env, job, result));
       if (!sessionId) {
         await updateJob(env, jobId, { status: "CANCELLED", stage: "Cancelled", progress: 0, result: null, completed_at: new Date().toISOString() });
