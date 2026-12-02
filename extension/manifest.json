@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Trading Assistant — Chart Analyzer",
+  "version": "0.2.0",
+  "description": "Capture and analyze REAL or OTC chart screenshots with your authenticated Trading Assistant account.",
+  "permissions": ["activeTab", "tabs", "storage"],
+  "host_permissions": [
+    "https://*.pocketoption.com/*",
+    "https://ykfkhqgenvymrsyoxxaa.supabase.co/*"
+  ],
+  "action": {
+    "default_title": "Trading Assistant",
+    "default_popup": "popup.html"
+  },
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{
+    "matches": ["https://*.pocketoption.com/*"],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }]
+}
