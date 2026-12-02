@@ -1,5 +1,9 @@
 # Trading Assistant
 
+## Deployment
+
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for the complete Cloudflare Workers deployment instructions for both the landing Worker and the dashboard Worker, including the dashboard's Supabase build variables.
+
 A mobile-first chart-analysis workspace for Pocket Option-style screenshots. REAL and OTC are explicitly separated in settings and signal history.
 
 ## Stack
