@@ -61,31 +61,12 @@ async function signedScreenshot(env, path) {
   return new URL(data.signedURL, env.SUPABASE_URL).toString();
 }
 async function saveAnalysis(env, job, result) {
-  const settings = job.settings || {};
-  const sessionResponse = await fetch(supabaseUrl(env, "/rest/v1/analysis_sessions"), {
-    method: "POST", headers: adminHeaders(env, { "Content-Type": "application/json", Prefer: "return=representation" }),
-    body: JSON.stringify({
-      user_id: job.user_id, market_type: settings.marketType, timeframe: settings.timeframe,
-      expiry_time: settings.expiryTime, status: "COMPLETED", detected_payout: result.detectedPayout,
-      completed_at: new Date().toISOString(),
-      request_metadata: { source: "browser_extension_workflow", minPayout: settings.minPayout, sensitivity: settings.sensitivity }
-    })
+  const response = await fetch(supabaseUrl(env, "/rest/v1/rpc/complete_analysis_job"), {
+    method: "POST",
+    headers: adminHeaders(env, { "Content-Type": "application/json" }),
+    body: JSON.stringify({ p_job_id: job.id, p_result: result })
   });
-  const sessions = await readJson(sessionResponse);
-  const sessionId = sessions[0]?.id;
-  if (!sessionId) throw new Error("Analysis session was not created.");
-  const signalResponse = await fetch(supabaseUrl(env, "/rest/v1/signals"), {
-    method: "POST", headers: adminHeaders(env, { "Content-Type": "application/json", Prefer: "return=minimal" }),
-    body: JSON.stringify({
-      session_id: sessionId, user_id: job.user_id, market_type: settings.marketType,
-      decision: result.decision, confidence: result.confidence, recommended_expiry: result.recommendedExpiry,
-      detected_payout: result.detectedPayout, reason: result.reason,
-      analysis_details: { chartQuality: result.chartQuality, trend: result.trend, riskFlags: result.riskFlags, payoutGate: result.payoutGate },
-      model_provider: "cloudflare", model_name: result.model
-    })
-  });
-  if (!signalResponse.ok) throw new Error("Signal history save failed: " + (await signalResponse.text()).slice(0, 300));
-  return sessionId;
+  return await readJson(response);
 }
 
 export default {
@@ -198,10 +179,9 @@ export class AnalysisWorkflow extends WorkflowEntrypoint {
         return;
       }
       await updateJob(env, jobId, { status: "SAVING", stage: "Saving signal history", progress: 80 });
-      const sessionId = await step.do("save-signal-history", async () => saveAnalysis(env, job, result));
-      if (await cancelled()) {
-        // A cancellation received during persistence must not expose a completed result.
-        await updateJob(env, jobId, { status: "CANCELLED", stage: "Cancelled", progress: 0, analysis_session_id: null, result: null, completed_at: new Date().toISOString() });
+      const sessionId = await step.do("save-signal-history-atomically", async () => saveAnalysis(env, job, result));
+      if (!sessionId) {
+        await updateJob(env, jobId, { status: "CANCELLED", stage: "Cancelled", progress: 0, result: null, completed_at: new Date().toISOString() });
         return;
       }
       await updateJob(env, jobId, { status: "COMPLETED", stage: "Analysis complete", progress: 100, analysis_session_id: sessionId, result, completed_at: new Date().toISOString() });
