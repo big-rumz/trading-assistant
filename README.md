@@ -45,3 +45,17 @@ npm install
 npm run typecheck
 npm run build
 ```
+
+## Browser extension (Manifest V3 MVP)
+
+The `extension/` folder contains a capture-and-analyze extension for Chromium browsers that support Manifest V3 content scripts and extension popups.
+
+1. In `extension/config.js`, replace `YOUR_SUPABASE_PUBLISHABLE_KEY` with the project's Supabase publishable key. This is a browser-safe key; do not use a secret/service-role key.
+2. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select the repository's `extension/` folder.
+3. Sign in from the extension popup using the same Supabase Auth account used in the dashboard.
+4. Open a Pocket Option chart, choose the correct REAL or OTC mode and settings in the extension popup, then choose **Capture & analyze current chart**.
+5. The extension captures the visible tab, calls the authenticated Edge Function, displays the result in the page's draggable Shadow DOM panel, and writes the session/signal to the signed-in user's history.
+
+The current content-script match pattern targets `*.pocketoption.com`. Confirm the actual chart host used by your account before loading the extension. Android browser support depends on whether that browser supports installing desktop-style Manifest V3 extensions; this has not been device-tested.
+
+The extension does not place trades or access broker credentials. The chart screenshot is sent to the Supabase Edge Function for inference and is not uploaded to Storage by the extension MVP. The dashboard upload flow stores screenshots in the private bucket.
