@@ -117,3 +117,18 @@ Workers Builds watches the configured Git branch and deploys when a commit affec
 - **npm reports `Unsupported URL Type "workspace:*"`:** Do not add `npm install` to the Cloudflare build command. Workers Builds already installs this repository with Bun.
 - **Dashboard loads but sign-in fails:** Verify the Supabase URL and publishable key, Auth provider settings, and allowed redirect URLs in Supabase.
 - **Analysis fails after sign-in:** Check the Supabase `analyze-chart` Edge Function logs and its Cloudflare account/token secrets. Do not expose those secrets in browser code.
+
+## 7. Supabase keep-alive schedule
+
+The landing Worker has a Cloudflare Cron Trigger configured for `0 6,19 * * *` UTC. This corresponds to **07:00 and 20:00 Africa/Lagos** (UTC+1). It makes a small, read-only GET request to the Supabase Data API and logs success or failure.
+
+Before the next deployment, configure these **Worker secrets** on the `trading-assistant` Worker under **Settings → Variables and Secrets**:
+
+- `SUPABASE_URL` = `https://ykfkhqgenvymrsyoxxaa.supabase.co`
+- `SUPABASE_SERVICE_ROLE_KEY` = the project's service-role/secret key
+
+Use the secret key only as a Cloudflare Worker secret. Never put it in GitHub source, extension files, dashboard Vite variables, or a browser client.
+
+The scheduled handler reads at most one `analysis_jobs` row and does not modify application data. Check **Workers & Pages → trading-assistant → Settings → Triggers → Cron Triggers** and confirm both UTC schedule entries are present after deployment. Cron execution history is available under the Worker's Trigger Events / Cron Events.
+
+This activity is a best-effort keep-alive, not a Supabase guarantee against inactivity pausing. If the project is on a plan that pauses after inactivity, verify its current plan and pause policy separately.
