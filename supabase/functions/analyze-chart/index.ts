@@ -26,11 +26,42 @@ function imageDataUrl(v: unknown): string | null {
   return bytes > 0 && bytes <= MAX_IMAGE_BYTES ? "data:" + m[1] + ";base64," + b64 : null;
 }
 
-function responseText(v: unknown): string | null {
-  if (!record(v)) return null;
-  if (Array.isArray(v.choices) && record(v.choices[0]) && record(v.choices[0].message)
-      && typeof v.choices[0].message.content === "string") return v.choices[0].message.content;
-  if (typeof v.response === "string") return v.response;
+function textValue(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value)) return null;
+  const parts = value.map((part) => {
+    if (typeof part === "string") return part;
+    if (record(part) && typeof part.text === "string") return part.text;
+    if (record(part) && typeof part.content === "string") return part.content;
+    return "";
+  }).filter(Boolean);
+  return parts.length ? parts.join("\n") : null;
+}
+
+function responseText(value: unknown, depth = 0): string | null {
+  if (depth > 4) return null;
+  const direct = textValue(value);
+  if (direct !== null) return direct;
+  if (!record(value)) return null;
+
+  if (Array.isArray(value.choices) && record(value.choices[0])) {
+    const choice = value.choices[0];
+    if (record(choice.message)) {
+      const content = textValue(choice.message.content);
+      if (content !== null) return content;
+    }
+    const choiceText = textValue(choice.text);
+    if (choiceText !== null) return choiceText;
+  }
+
+  for (const key of ["response", "output_text", "generated_text", "text", "content"]) {
+    const content = textValue(value[key]);
+    if (content !== null) return content;
+  }
+  for (const key of ["result", "data", "output", "message"]) {
+    const nested = responseText(value[key], depth + 1);
+    if (nested !== null) return nested;
+  }
   return null;
 }
 
@@ -125,7 +156,7 @@ Deno.serve(async (req: Request) => {
   const raw = responseText(upstreamBody);
   if (!raw) return reply({ error: "Vision model returned no readable response. No signal generated." }, 502);
   let parsed: unknown;
-  try { parsed = JSON.parse(raw.trim()); } catch {
+  const normalized = raw.trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, "").trim();\n  try { parsed = JSON.parse(normalized); } catch {
     return reply({ error: "Vision model response was not valid JSON. No signal generated." }, 502);
   }
   if (!record(parsed)) return reply({ error: "Invalid model response. No signal generated." }, 502);
