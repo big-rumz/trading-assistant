@@ -144,7 +144,7 @@ The analysis function is configured for server-to-server authentication. Create 
 1. **Cloudflare → Workers & Pages → trading-assistant → Settings → Variables and Secrets**: add `ANALYSIS_WORKER_SECRET` as a **Secret**.
 2. **Supabase → Project Settings → Edge Functions → Secrets**: add `ANALYSIS_WORKER_SECRET` with the same value.
 
-Do not put this value in GitHub, extension/config.js, dashboard build variables, or this document. Do not send it in chat. The existing `SUPABASE_SERVICE_ROLE_KEY` must also remain a Cloudflare Worker secret. `SUPABASE_URL` may remain a regular Worker variable.
+Do not put this value in GitHub, extension/config.js, dashboard build variables, or this document. Do not send it in chat. The existing `SUPABASE_SERVICE_ROLE_KEY` must also remain a Cloudflare Worker secret. `SUPABASE_URL` may remain a regular Worker variable. The Worker sends the Supabase key in the `apikey` header; it does not treat a new `sb_secret_` key as a JWT bearer token.
 
 ### Deploy the Supabase function
 
