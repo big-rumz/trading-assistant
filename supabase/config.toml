@@ -1,0 +1,2 @@
+[functions.analyze-chart]
+verify_jwt = true
