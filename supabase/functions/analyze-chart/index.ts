@@ -127,15 +127,31 @@ Deno.serve(async (req: Request) => {
       (detectedPayout !== null && (!Number.isFinite(detectedPayout) || detectedPayout < 0 || detectedPayout > 100)) ||
       !reason) return reply({ error: "Model returned invalid signal fields. No signal generated." }, 502);
 
+  // Enforce payout eligibility in code, not by relying on the vision model to obey the prompt.
+  // If payout cannot be read, eligibility is unverified and the only safe result is WAIT.
+  const payoutEligible = detectedPayout !== null && detectedPayout >= payout;
+  const payoutGate = detectedPayout === null ? "UNKNOWN" : payoutEligible ? "PASS" : "FAIL";
+  const finalDecision = quality === "POOR" || !payoutEligible ? "WAIT" : decision;
+  const finalReason = !payoutEligible
+    ? detectedPayout === null
+      ? reason + " Payout could not be verified against the " + payout + "% minimum, so the result is WAIT."
+      : reason + " Detected payout " + detectedPayout + "% is below the configured " + payout + "% minimum, so the result is WAIT."
+    : quality === "POOR" ? reason + " Chart quality is poor, so the result is WAIT." : reason;
+  const riskFlags = Array.isArray(parsed.riskFlags)
+    ? parsed.riskFlags.filter((x) => typeof x === "string").slice(0, 8)
+    : [];
+  if (!payoutEligible) riskFlags.push(payoutGate === "UNKNOWN" ? "PAYOUT_NOT_VERIFIED" : "PAYOUT_BELOW_MINIMUM");
+
   return reply({
-    decision: quality === "POOR" ? "WAIT" : decision,
+    decision: finalDecision,
     confidence: quality === "POOR" ? Math.min(confidence, 25) : confidence,
     recommendedExpiry,
     detectedPayout,
-    reason,
+    payoutGate,
+    reason: finalReason,
     chartQuality: quality,
     trend: parsed.trend ?? "UNCLEAR",
-    riskFlags: Array.isArray(parsed.riskFlags) ? parsed.riskFlags.filter((x) => typeof x === "string").slice(0, 8) : [],
+    riskFlags: riskFlags.slice(0, 10),
     marketType: market,
     model: MODEL,
     disclaimer: "AI chart interpretation is uncertain. Confidence is not a win probability. Verify independently and use demo testing before risking money."
