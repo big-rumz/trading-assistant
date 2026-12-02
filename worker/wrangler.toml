@@ -9,3 +9,8 @@ binding = "ASSETS"
 [triggers]
 # Lagos time (UTC+1): 07:00 and 20:00 daily.
 crons = ["0 6,19 * * *"]
+
+[[workflows]]
+name = "trading-assistant-analysis"
+binding = "ANALYSIS_WORKFLOW"
+class_name = "AnalysisWorkflow"
