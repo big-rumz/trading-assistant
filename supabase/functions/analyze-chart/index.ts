@@ -56,7 +56,7 @@ function responseText(value: unknown, depth = 0): string | null {
       const parts = candidate.content.parts
         .map((part) => record(part) && typeof part.text === "string" ? part.text : "")
         .filter(Boolean);
-      if (parts.length) return parts.join("\\n");
+      if (parts.length) return parts.join("\n");
     }
   }
 
