@@ -88,11 +88,13 @@ The dashboard and extension use Supabase Auth and the Supabase project configure
 
 `https://ykfkhqgenvymrsyoxxaa.supabase.co/functions/v1/analyze-chart`
 
-The Cloudflare account credentials used by that Edge Function belong in **Supabase Edge Function Secrets**, not in the dashboard's Vite variables:
+The AI provider credentials used by that Edge Function belong in **Supabase Edge Function Secrets**, not in the dashboard's Vite variables:
 - `CLOUDFLARE_ACCOUNT_ID`
 - `CLOUDFLARE_API_TOKEN`
+- `GROQ_API_KEY` (required only when selecting Groq)
+- `GEMINI_API_KEY` (required only when selecting Google Gemini)
 
-Keep JWT verification enabled for the authenticated analysis function. Do not commit backend secrets to GitHub.
+The extension sends only a fixed model-selection ID. Provider API keys remain server-side and are never shipped to the browser. Do not commit backend secrets to GitHub.
 
 ## 4. Deployment verification
 
@@ -135,7 +137,7 @@ This activity is a best-effort keep-alive, not a Supabase guarantee against inac
 
 ## 8. Durable chart-analysis jobs
 
-The extension now sends screenshot jobs to the landing Worker API. The Worker uploads each screenshot to the private `chart-screenshots` bucket, creates an `analysis_jobs` row, and starts the `trading-assistant-analysis` Cloudflare Workflow. The Workflow calls the existing Qwen-backed `analyze-chart` function and atomically saves the analysis session and signal. The popup polls job status and reconnects using the saved job ID when reopened. Closing the popup does not cancel the job; use **Cancel analysis job** to request cancellation.
+The extension now sends screenshot jobs to the landing Worker API. The Worker uploads each screenshot to the private `chart-screenshots` bucket, creates an `analysis_jobs` row, and starts the `trading-assistant-analysis` Cloudflare Workflow. The Workflow calls the multi-provider `analyze-chart` function using the selected vision model and atomically saves the analysis session and signal. The popup polls job status and reconnects using the saved job ID when reopened. Closing the popup does not cancel the job; use **Cancel analysis job** to request cancellation.
 
 ### Required shared secret
 
@@ -165,6 +167,17 @@ The `worker/wrangler.toml` file declares the `ANALYSIS_WORKFLOW` binding and `An
 - `ANALYSIS_WORKER_SECRET` (Secret)
 
 The existing cron schedule remains 07:00 and 20:00 Lagos time. The extension's `WORKER_API_URL` points to the landing Worker URL; do not change it unless the Worker hostname changes.
+
+### Selectable vision models
+
+The extension popup offers these server-validated choices:
+- Cloudflare Workers AI: Qwen 3.8 27B (default) and Gemma 4 26B.
+- Groq: Qwen 3.8 27B.
+- Google Gemini: Gemini 3.5 Flash-Lite and Gemini 3.1 Flash-Lite.
+
+To enable the additional providers, open **Supabase → Project Settings → Edge Functions → Secrets** and add `GROQ_API_KEY` and/or `GEMINI_API_KEY`. Use the API keys from the respective provider consoles. Cloudflare model choices continue to use the existing `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` secrets. Secrets take effect without another Edge Function deployment.
+
+The Gemini Flash-Lite models support image input and have free-tier access, subject to Google's current model eligibility and quota limits. Groq Qwen supports image input and JSON mode; Groq free-plan rate limits are account-specific and may change. Cloudflare's daily Workers AI Neuron allowance is shared across its models, so switching from Qwen to Gemma does not reset or bypass that allowance.
 
 ### Database migration
 
