@@ -1,6 +1,12 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
-const MODEL = "@cf/qwen/qwen3.8-27b";
+const MODELS: Record<string, { provider: string; model: string; label: string }> = {
+  "cloudflare-qwen": { provider: "cloudflare", model: "@cf/qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Cloudflare)" },
+  "cloudflare-gemma": { provider: "cloudflare", model: "@cf/google/gemma-4-26b-a4b-it", label: "Gemma 4 26B (Cloudflare)" },
+  "groq-qwen": { provider: "groq", model: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Groq)" },
+  "gemini-35-flash-lite": { provider: "gemini", model: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },
+  "gemini-31-flash-lite": { provider: "gemini", model: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite" }
+};
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 const TIMEFRAMES = new Set(["S5", "S15", "S30", "M1", "M3", "M5", "M15"]);
@@ -44,6 +50,16 @@ function responseText(value: unknown, depth = 0): string | null {
   if (direct !== null) return direct;
   if (!record(value)) return null;
 
+  if (Array.isArray(value.candidates) && record(value.candidates[0])) {
+    const candidate = value.candidates[0];
+    if (record(candidate.content) && Array.isArray(candidate.content.parts)) {
+      const parts = candidate.content.parts
+        .map((part) => record(part) && typeof part.text === "string" ? part.text : "")
+        .filter(Boolean);
+      if (parts.length) return parts.join("\\n");
+    }
+  }
+
   if (Array.isArray(value.choices) && record(value.choices[0])) {
     const choice = value.choices[0];
     if (record(choice.message)) {
@@ -85,9 +101,6 @@ Deno.serve(async (req: Request) => {
     return reply({ error: "Unauthorized analysis caller." }, 401);
   }
 
-  const account = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
-  const token = Deno.env.get("CLOUDFLARE_API_TOKEN");
-  if (!account || !token) return reply({ error: "Cloudflare Workers AI server secrets are not configured." }, 503);
   if (Number(req.headers.get("content-length") ?? "0") > 11 * 1024 * 1024) {
     return reply({ error: "Request is too large." }, 413);
   }
@@ -100,6 +113,9 @@ Deno.serve(async (req: Request) => {
   if (!image) return reply({ error: "Use a JPEG, PNG or WebP data URL under 8 MiB." }, 400);
 
   const s = body.settings;
+  const modelKey = typeof s.aiModel === "string" ? s.aiModel : "cloudflare-qwen";
+  const selectedModel = MODELS[modelKey];
+  if (!selectedModel) return reply({ error: "Unsupported AI model selection." }, 400);
   const market = s.marketType;
   const timeframe = s.timeframe;
   const expiry = s.expiryTime;
@@ -125,17 +141,14 @@ Deno.serve(async (req: Request) => {
 
   let upstream: Response;
   try {
-    upstream = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: MODEL,
+    if (selectedModel.provider === "cloudflare") {
+      const account = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
+      const token = Deno.env.get("CLOUDFLARE_API_TOKEN");
+      if (!account || !token) return reply({ error: "Cloudflare Workers AI credentials are not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN." }, 503);
+      const payload: Record<string, unknown> = {
+        model: selectedModel.model,
         temperature: 0.1,
         max_completion_tokens: 1000,
-        // Qwen 3.8 defaults to thinking mode. Disable it for this short,
-        // machine-readable chart-analysis response so reasoning does not
-        // consume the output budget before the final JSON is emitted.
-        chat_template_kwargs: { enable_thinking: false },
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: prompt },
@@ -144,15 +157,60 @@ Deno.serve(async (req: Request) => {
             { type: "image_url", image_url: { url: image } }
           ]}
         ]
-      }),
-      signal: AbortSignal.timeout(45000)
-    });
+      };
+      if (modelKey === "cloudflare-qwen") {
+        payload.chat_template_kwargs = { enable_thinking: false };
+      }
+      upstream = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/v1/chat/completions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(45000)
+      });
+    } else if (selectedModel.provider === "groq") {
+      const apiKey = Deno.env.get("GROQ_API_KEY");
+      if (!apiKey) return reply({ error: "Groq is not configured. Add GROQ_API_KEY to Supabase Edge Function secrets." }, 503);
+      upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: selectedModel.model,
+          temperature: 0.1,
+          max_completion_tokens: 1000,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: prompt },
+            { role: "user", content: [
+              { type: "text", text: "Analyze this chart screenshot and return the requested JSON." },
+              { type: "image_url", image_url: { url: image } }
+            ]}
+          ]
+        }),
+        signal: AbortSignal.timeout(45000)
+      });
+    } else {
+      const apiKey = Deno.env.get("GEMINI_API_KEY");
+      if (!apiKey) return reply({ error: "Gemini is not configured. Add GEMINI_API_KEY to Supabase Edge Function secrets." }, 503);
+      const mimeType = image.slice(5, image.indexOf(";"));
+      const base64 = image.slice(image.indexOf(",") + 1);
+      upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + selectedModel.model + ":generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: prompt }] },
+          contents: [{ role: "user", parts: [
+            { text: "Analyze this chart screenshot and return the requested JSON." },
+            { inlineData: { mimeType, data: base64 } }
+          ]}],
+          generationConfig: { temperature: 0.1, maxOutputTokens: 1000, responseMimeType: "application/json" }
+        }),
+        signal: AbortSignal.timeout(45000)
+      });
+    }
   } catch {
-    return reply({ error: "Cloudflare AI request failed or timed out." }, 502);
+    return reply({ error: selectedModel.label + " request failed or timed out." }, 502);
   }
 
-  // Read the provider response once. On errors, log only Cloudflare's structured
-  // error codes/messages (never request headers, credentials, or chart image data).
   const upstreamText = await upstream.text();
   let upstreamBody: unknown = null;
   try { upstreamBody = JSON.parse(upstreamText); } catch { /* Keep non-JSON errors opaque. */ }
@@ -166,11 +224,13 @@ Deno.serve(async (req: Request) => {
           };
         }).filter(Boolean)
       : [];
-    console.error("Cloudflare Workers AI upstream failure:", JSON.stringify({
-      status: upstream.status,
-      errors: providerErrors,
+    const errorMessage = record(upstreamBody) && record(upstreamBody.error) && typeof upstreamBody.error.message === "string"
+      ? upstreamBody.error.message.slice(0, 500) : undefined;
+    console.error("Vision provider upstream failure:", JSON.stringify({
+      provider: selectedModel.provider, model: selectedModel.model, status: upstream.status,
+      errors: providerErrors, message: errorMessage
     }));
-    return reply({ error: "Vision model temporarily unavailable.", providerStatus: upstream.status }, 502);
+    return reply({ error: selectedModel.label + " is temporarily unavailable.", provider: selectedModel.provider, providerStatus: upstream.status }, 502);
   }
 
   const raw = responseText(upstreamBody);
@@ -221,7 +281,9 @@ Deno.serve(async (req: Request) => {
     trend: parsed.trend ?? "UNCLEAR",
     riskFlags: riskFlags.slice(0, 10),
     marketType: market,
-    model: MODEL,
+    model: selectedModel.model,
+    modelProvider: selectedModel.provider,
+    modelLabel: selectedModel.label,
     disclaimer: "AI chart interpretation is uncertain. Confidence is not a win probability. Verify independently and use demo testing before risking money."
   });
 });
