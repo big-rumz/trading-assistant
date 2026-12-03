@@ -33,7 +33,7 @@ async function load() {
   const stored = await chrome.storage.local.get(["session", "settings", "activeJobId"]);
   session = stored.session || null;
   const settings = stored.settings || {};
-  for (const [id, key] of [["market","marketType"],["timeframe","timeframe"],["expiry","expiryTime"],["payout","minPayout"],["sensitivity","sensitivity"]]) {
+  for (const [id, key] of [["market","marketType"],["timeframe","timeframe"],["expiry","expiryTime"],["payout","minPayout"],["sensitivity","sensitivity"],["aiModel","aiModel"]]) {
     if (settings[key] != null) $(id).value = settings[key];
   }
   activeJobId = stored.activeJobId || null;
@@ -65,7 +65,7 @@ async function signIn() {
 async function saveSettings() {
   const settings = {
     marketType: $("market").value, timeframe: $("timeframe").value, expiryTime: $("expiry").value,
-    minPayout: Number($("payout").value), sensitivity: $("sensitivity").value,
+    minPayout: Number($("payout").value), sensitivity: $("sensitivity").value, aiModel: $("aiModel").value || "cloudflare-qwen",
     activeIndicators: ["RSI", "Bollinger Bands", "MACD", "SMA/EMA"]
   };
   if (!Number.isFinite(settings.minPayout) || settings.minPayout < 0 || settings.minPayout > 100) throw new Error("Minimum payout must be between 0 and 100.");
