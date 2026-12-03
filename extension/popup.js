@@ -25,7 +25,7 @@ function renderResult(result) {
     '</span><p><b>' + Number(result.confidence) + '%</b> interpretation confidence · ' + escapeHtml(result.recommendedExpiry) +
     ' expiry</p><p>' + escapeHtml(result.reason) + '</p><p class="muted">Payout gate: ' +
     escapeHtml(result.payoutGate) + ' · ' + escapeHtml(result.marketType) +
-    '</p><p class="muted">Confidence is not win probability. Verify independently; no trades are placed.</p>';
+    '</p><p class="muted">Model: ' + escapeHtml(result.modelLabel || result.model || "Unknown") + '</p><p class="muted">Confidence is not win probability. Verify independently; no trades are placed.</p>';
   $("result").classList.remove("hidden");
   chrome.runtime.sendMessage({ type: "SHOW_ANALYSIS", result }).catch(() => {});
 }
