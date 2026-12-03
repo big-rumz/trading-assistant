@@ -187,7 +187,7 @@ export class AnalysisWorkflow extends WorkflowEntrypoint {
         await updateJob(env, jobId, { status: "CANCELLED", stage: "Cancelled", progress: 0, completed_at: new Date().toISOString() });
         return;
       }
-      const result = await step.do("selected-vision-model-analysis", { retries: { limit: 2, delay: "5 seconds", backoff: "exponential" }, timeout: "60 seconds" }, async () => {
+      const result = await step.do("qwen-chart-analysis", { retries: { limit: 2, delay: "5 seconds", backoff: "exponential" }, timeout: "60 seconds" }, async () => {
         const current = await getJob(env, jobId);
         if (!current || current.status === "CANCEL_REQUESTED" || current.status === "CANCELLED") return null;
         const imageUrl = await signedScreenshot(env, current.screenshot_path);
