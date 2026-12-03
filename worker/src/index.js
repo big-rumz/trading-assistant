@@ -110,6 +110,7 @@ export default {
           !["S5", "S15", "S30", "M1", "M3", "M5", "M15"].includes(settings.timeframe) ||
           !["30s", "1m", "2m", "3m", "5m"].includes(settings.expiryTime) ||
           !["CONSERVATIVE", "BALANCED", "AGGRESSIVE"].includes(settings.sensitivity) ||
+          !["cloudflare-qwen", "cloudflare-gemma", "groq-qwen", "gemini-35-flash-lite", "gemini-31-flash-lite"].includes(settings.aiModel || "cloudflare-qwen") ||
           !Number.isFinite(Number(settings.minPayout)) || Number(settings.minPayout) < 0 || Number(settings.minPayout) > 100) {
           return json({ error: "Invalid screenshot or analysis settings." }, 400);
         }
@@ -180,13 +181,13 @@ export class AnalysisWorkflow extends WorkflowEntrypoint {
 
     try {
       const marked = await step.do("mark-analyzing", async () => updateJobIfStatuses(env, jobId, ["QUEUED"], {
-        status: "ANALYZING", stage: "Analyzing chart with Qwen", progress: 40, started_at: new Date().toISOString()
+        status: "ANALYZING", stage: "Analyzing chart with selected vision model", progress: 40, started_at: new Date().toISOString()
       }));
       if (!marked && await cancelled()) {
         await updateJob(env, jobId, { status: "CANCELLED", stage: "Cancelled", progress: 0, completed_at: new Date().toISOString() });
         return;
       }
-      const result = await step.do("qwen-chart-analysis", { retries: { limit: 2, delay: "5 seconds", backoff: "exponential" }, timeout: "60 seconds" }, async () => {
+      const result = await step.do("selected-vision-model-analysis", { retries: { limit: 2, delay: "5 seconds", backoff: "exponential" }, timeout: "60 seconds" }, async () => {
         const current = await getJob(env, jobId);
         if (!current || current.status === "CANCEL_REQUESTED" || current.status === "CANCELLED") return null;
         const imageUrl = await signedScreenshot(env, current.screenshot_path);
