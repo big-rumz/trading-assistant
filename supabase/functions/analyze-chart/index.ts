@@ -131,7 +131,11 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({
         model: MODEL,
         temperature: 0.1,
-        max_tokens: 700,
+        max_completion_tokens: 1000,
+        // Qwen 3.8 defaults to thinking mode. Disable it for this short,
+        // machine-readable chart-analysis response so reasoning does not
+        // consume the output budget before the final JSON is emitted.
+        chat_template_kwargs: { enable_thinking: false },
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: prompt },
@@ -147,9 +151,25 @@ Deno.serve(async (req: Request) => {
     return reply({ error: "Cloudflare AI request failed or timed out." }, 502);
   }
 
-  const upstreamBody: unknown = await upstream.json().catch(() => null);
+  // Read the provider response once. On errors, log only Cloudflare's structured
+  // error codes/messages (never request headers, credentials, or chart image data).
+  const upstreamText = await upstream.text();
+  let upstreamBody: unknown = null;
+  try { upstreamBody = JSON.parse(upstreamText); } catch { /* Keep non-JSON errors opaque. */ }
   if (!upstream.ok) {
-    console.error("Cloudflare Workers AI error status:", upstream.status);
+    const providerErrors = record(upstreamBody) && Array.isArray(upstreamBody.errors)
+      ? upstreamBody.errors.slice(0, 5).map((item) => {
+          if (!record(item)) return null;
+          return {
+            code: typeof item.code === "number" || typeof item.code === "string" ? item.code : undefined,
+            message: typeof item.message === "string" ? item.message.slice(0, 500) : undefined,
+          };
+        }).filter(Boolean)
+      : [];
+    console.error("Cloudflare Workers AI upstream failure:", JSON.stringify({
+      status: upstream.status,
+      errors: providerErrors,
+    }));
     return reply({ error: "Vision model temporarily unavailable.", providerStatus: upstream.status }, 502);
   }
 
