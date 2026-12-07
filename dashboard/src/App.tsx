@@ -1,57 +1,49 @@
-import { useEffect, useMemo, useState } from "react";
-import { Activity, BarChart3, CircleHelp, Clock3, Gauge, LogOut, ScanLine, Settings2, ShieldCheck, TrendingDown, TrendingUp, UploadCloud, Wifi } from "lucide-react";
-import type { Session } from "@supabase/supabase-js";
-import { isSupabaseConfigured, supabase } from "./lib/supabase";
-import type { AnalysisSettings, Decision, ExpiryTime, MarketType, Sensitivity, Timeframe } from "./types";
+import { ArrowDownToLine, ArrowUpRight, BookOpen, CheckCircle2, Chrome, Download, FileArchive, MonitorDown, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
 
-type Result = { decision: Decision; confidence: number; recommendedExpiry: ExpiryTime; detectedPayout: number | null; reason: string; chartQuality: "GOOD"|"LIMITED"|"POOR"; trend: string; riskFlags: string[]; disclaimer: string; model: string };
-const defaults: AnalysisSettings = { marketType:"REAL", timeframe:"M1", expiryTime:"1m", activeIndicators:["RSI","Bollinger Bands","MACD","SMA/EMA"], minPayout:80, sensitivity:"CONSERVATIVE" };
-const indicators = ["RSI","Bollinger Bands","MACD","SMA/EMA","ZigZag","Support/Resistance"];
-const fileToDataUrl = (file: File) => new Promise<string>((resolve,reject)=>{ const reader=new FileReader(); reader.onload=()=>resolve(String(reader.result)); reader.onerror=()=>reject(new Error("Could not read screenshot")); reader.readAsDataURL(file); });
+const projectZip = "https://github.com/big-rumz/trading-assistant/archive/refs/heads/main.zip";
+const repository = "https://github.com/big-rumz/trading-assistant";
 
 export default function App() {
-  const [session,setSession]=useState<Session|null>(null);
-  const [email,setEmail]=useState(""); const [password,setPassword]=useState(""); const [signup,setSignup]=useState(false);
-  const [authBusy,setAuthBusy]=useState(false); const [authMessage,setAuthMessage]=useState("");
-  const [market,setMarket]=useState<MarketType>("REAL"); const [settings,setSettings]=useState<AnalysisSettings>(defaults);
-  const [file,setFile]=useState<File|null>(null); const [preview,setPreview]=useState("");
-  const [busy,setBusy]=useState(false); const [message,setMessage]=useState(""); const [result,setResult]=useState<Result|null>(null);
-  const [history,setHistory]=useState<Array<{id:string;decision:string;confidence:number;market_type:string;created_at:string;reason:string}>>([]);
-  const [view,setView]=useState<"analyzer"|"history"|"settings">("analyzer");
-  useEffect(()=>{ if(!supabase)return; supabase.auth.getSession().then(({data})=>setSession(data.session)); const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>setSession(next)); return()=>subscription.unsubscribe(); },[]);
-  useEffect(()=>{ if(session) loadHistory(); else setHistory([]); },[session]);
-  async function loadHistory(){ if(!supabase)return; const {data}=await supabase.from("signals").select("id,decision,confidence,market_type,created_at,reason").order("created_at",{ascending:false}).limit(30); if(data)setHistory(data); }
-  async function authenticate(e:React.FormEvent){ e.preventDefault(); if(!supabase)return; setAuthBusy(true);setAuthMessage(""); try{ const response=signup?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password}); if(response.error)throw response.error; if(signup&&!response.data.session)setAuthMessage("Check your email to confirm your account, then sign in."); else setAuthMessage("Signed in successfully."); }catch(error){setAuthMessage(error instanceof Error?error.message:"Authentication failed.");}finally{setAuthBusy(false);} }
-  async function signOut(){await supabase?.auth.signOut();setResult(null);}
-  function chooseFile(next:File|null){ if(!next)return; if(!["image/jpeg","image/png","image/webp"].includes(next.type)){setMessage("Choose a JPEG, PNG or WebP screenshot.");return;} if(next.size>8*1024*1024){setMessage("Screenshot must be smaller than 8 MiB.");return;} setFile(next);setPreview(URL.createObjectURL(next));setResult(null);setMessage(""); }
-  function update<K extends keyof AnalysisSettings>(key:K,value:AnalysisSettings[K]){setSettings(old=>({...old,[key]:value}));}
-  async function analyze(){ if(!supabase||!session||!file)return; setBusy(true);setMessage("");setResult(null); let sessionId:string|undefined; try{
-    const {data:created,error:createError}=await supabase.from("analysis_sessions").insert({user_id:session.user.id,market_type:market,timeframe:settings.timeframe,expiry_time:settings.expiryTime,status:"PENDING",request_metadata:{activeIndicators:settings.activeIndicators,minPayout:settings.minPayout,sensitivity:settings.sensitivity}}).select("id").single();
-    if(createError)throw createError; sessionId=created.id;
-    const storagePath=session.user.id+"/"+sessionId+"."+file.type.split("/")[1].replace("jpeg","jpg");
-    const {error:uploadError}=await supabase.storage.from("chart-screenshots").upload(storagePath,file,{contentType:file.type,upsert:false});
-    if(uploadError)throw uploadError;
-    const imageBase64=await fileToDataUrl(file);
-    const {data:analysis,error:analysisError}=await supabase.functions.invoke("analyze-chart",{body:{imageBase64,settings:{...settings,marketType:market}}});
-    if(analysisError)throw new Error(analysisError.message||"Analysis request failed");
-    if(!analysis||!["CALL","PUT","WAIT"].includes(analysis.decision))throw new Error(analysis?.error||"The analysis service returned an invalid response.");
-    const {error:signalError}=await supabase.from("signals").insert({session_id:sessionId,user_id:session.user.id,market_type:market,decision:analysis.decision,confidence:analysis.confidence,recommended_expiry:analysis.recommendedExpiry,detected_payout:analysis.detectedPayout,reason:analysis.reason,analysis_details:{chartQuality:analysis.chartQuality,trend:analysis.trend,riskFlags:analysis.riskFlags},model_provider:"cloudflare",model_name:analysis.model});
-    if(signalError)throw signalError;
-    await supabase.from("analysis_sessions").update({status:"COMPLETED",screenshot_path:storagePath,detected_payout:analysis.detectedPayout,completed_at:new Date().toISOString()}).eq("id",sessionId);
-    setResult(analysis as Result); await loadHistory();
-  }catch(error){const msg=error instanceof Error?error.message:"Analysis failed.";setMessage(msg);if(sessionId)await supabase.from("analysis_sessions").update({status:"FAILED",error_code:"ANALYSIS_FAILED",completed_at:new Date().toISOString()}).eq("id",sessionId);}finally{setBusy(false);} }
-  const winRate=useMemo(()=>{const decisions=history.filter(x=>x.decision!=="WAIT");return decisions.length? "Not measured": "No evaluated trades";},[history]);
-  if(!isSupabaseConfigured)return <main className="auth-screen"><section className="auth-card"><Brand/><h1>Connect your Supabase project</h1><p>Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to dashboard/.env.local, then restart the dashboard.</p></section></main>;
-  if(!session)return <main className="auth-screen"><form className="auth-card" onSubmit={authenticate}><Brand/><span className="eyebrow">SECURE WORKSPACE</span><h1>{signup?"Create your account":"Welcome back"}</h1><p>Sign in to analyze charts and keep your REAL and OTC history private.</p><label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required autoComplete="email"/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} autoComplete={signup?"new-password":"current-password"}/></label><button className="primary-button" disabled={authBusy}>{authBusy?"Please wait…":signup?"Create account":"Sign in"}</button>{authMessage&&<p className="inline-message">{authMessage}</p>}<button type="button" className="text-button" onClick={()=>{setSignup(!signup);setAuthMessage("");}}>{signup?"Already have an account? Sign in":"New here? Create an account"}</button></form></main>;
-  return <main className="app-shell"><aside className="sidebar"><Brand/><div className="nav-label">WORKSPACE</div><button className={view==="analyzer"?"nav-item active":"nav-item"} onClick={()=>setView("analyzer")}><ScanLine size={17}/> Chart Analyzer</button><button className={view==="history"?"nav-item active":"nav-item"} onClick={()=>setView("history")}><Clock3 size={17}/> Signal History</button><button className={view==="settings"?"nav-item active":"nav-item"} onClick={()=>setView("settings")}><Settings2 size={17}/> Settings</button><div className="sidebar-bottom"><ShieldCheck size={16}/><span>Private, owner-scoped workspace</span></div></aside><section className="main-panel"><header className="topbar"><div><span className="eyebrow">TRADING INTELLIGENCE</span><h1>{view==="analyzer"?"Chart Analyzer":view==="history"?"Signal History":"Analysis Settings"}</h1></div><div className="top-actions"><span className="connection online"><Wifi size={14}/> Supabase connected</span><span className="user-email">{session.user.email}</span><button className="icon-button" onClick={signOut} aria-label="Sign out"><LogOut size={17}/></button></div></header>
-  {view==="analyzer"&&<><section className="welcome"><div><span className="eyebrow">VISION ANALYSIS · QWEN 3.8 27B</span><h2>Read the chart.<br/><em>Respect the risk.</em></h2><p>Upload a Pocket Option screenshot. REAL and OTC analyses are tagged separately and saved to your private history.</p></div><div className="welcome-icon"><Activity size={42}/></div></section>
-  <div className="section-heading"><div><span className="eyebrow">MARKET ENVIRONMENT</span><h3>Choose chart type</h3></div><span className="muted">Do not mix REAL and OTC results</span></div><div className="market-grid"><button className={market==="REAL"?"market-card selected":"market-card"} onClick={()=>{setMarket("REAL");update("marketType","REAL");}}><div className="market-icon real"><TrendingUp size={21}/></div><div className="market-copy"><strong>REAL MARKET</strong><span>Live financial markets</span></div><span className="radio-dot"/></button><button className={market==="OTC"?"market-card selected":"market-card"} onClick={()=>{setMarket("OTC");update("marketType","OTC");}}><div className="market-icon otc"><TrendingDown size={21}/></div><div className="market-copy"><strong>OTC MARKET</strong><span>Over-the-counter charts</span></div><span className="radio-dot"/></button></div>
-  <section className="analyzer-grid"><div className="panel-card"><div className="card-heading"><div><span className="eyebrow">CHART INPUT</span><h3>Upload screenshot</h3></div><UploadCloud size={19}/></div><label className="upload-zone">{preview?<img src={preview} alt="Chart preview"/>:<><UploadCloud size={28}/><strong>Choose a chart screenshot</strong><span>JPEG, PNG or WebP · max 8 MiB</span></>}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>chooseFile(e.target.files?.[0]??null)} hidden/></label>{file&&<div className="file-meta"><span>{file.name}</span><button className="text-button" onClick={()=>{setFile(null);setPreview("");setResult(null);}}>Remove</button></div>}<button className="primary-button analyze-button" disabled={!file||busy} onClick={analyze}>{busy?"Analyzing chart…":"Analyze chart"}</button>{message&&<p className="error-message">{message}</p>}</div>
-  <div className="panel-card"><div className="card-heading"><div><span className="eyebrow">ANALYSIS PARAMETERS</span><h3>Signal preferences</h3></div><Gauge size={19}/></div><div className="settings-fields"><label>Timeframe<select value={settings.timeframe} onChange={e=>update("timeframe",e.target.value as Timeframe)}>{["S5","S15","S30","M1","M3","M5","M15"].map(x=><option key={x}>{x}</option>)}</select></label><label>Expiry<select value={settings.expiryTime} onChange={e=>update("expiryTime",e.target.value as ExpiryTime)}>{["30s","1m","2m","3m","5m"].map(x=><option key={x}>{x}</option>)}</select></label><label>Minimum payout (%)<input type="number" min="0" max="100" value={settings.minPayout} onChange={e=>update("minPayout",Math.min(100,Math.max(0,Number(e.target.value))))}/></label><label>Sensitivity<select value={settings.sensitivity} onChange={e=>update("sensitivity",e.target.value as Sensitivity)}>{["CONSERVATIVE","BALANCED","AGGRESSIVE"].map(x=><option key={x}>{x}</option>)}</select></label></div><div className="indicator-title">Active indicators</div><div className="indicator-list">{indicators.map(x=><label key={x} className="indicator-option"><input type="checkbox" checked={settings.activeIndicators.includes(x)} onChange={e=>update("activeIndicators",e.target.checked?[...settings.activeIndicators,x]:settings.activeIndicators.filter(v=>v!==x))}/>{x}</label>)}</div></div></section>
-  {result&&<section className="result-card"><div className="card-heading"><div><span className="eyebrow">MODEL OUTPUT · {market}</span><h3>Analysis result</h3></div><span className={"decision "+result.decision.toLowerCase()}>{result.decision}</span></div><div className="result-metrics"><div><small>Interpretation confidence</small><strong>{result.confidence}%</strong></div><div><small>Suggested expiry</small><strong>{result.recommendedExpiry}</strong></div><div><small>Chart quality</small><strong>{result.chartQuality}</strong></div><div><small>Detected payout</small><strong>{result.detectedPayout==null?"Not clear":result.detectedPayout+"%"}</strong></div></div><p>{result.reason}</p>{result.riskFlags.length>0&&<p className="risk-flags">Risk flags: {result.riskFlags.join(" · ")}</p>}<small>{result.disclaimer}</small></section>}
-  <section className="notice"><CircleHelp size={18}/><div><strong>Important</strong><p>AI chart interpretation is not a guarantee or a calibrated win probability. Use demo mode, verify independently, and never automate trades from this output.</p></div></section></>}
-  {view==="history"&&<section className="panel-card"><div className="card-heading"><div><span className="eyebrow">LAST 30 RESULTS</span><h3>Saved signal history</h3></div><BarChart3 size={19}/></div>{history.length===0?<p className="muted">No analyses saved yet.</p>:<div className="history-list">{history.map(item=><article className="history-row" key={item.id}><span className={"decision mini "+item.decision.toLowerCase()}>{item.decision}</span><div><strong>{item.market_type} · {item.confidence}% interpretation confidence</strong><small>{new Date(item.created_at).toLocaleString()}</small><p>{item.reason}</p></div></article>)}</div>}<p className="muted">Outcome tracking is not enabled yet. {winRate}.</p></section>}
-  {view==="settings"&&<section className="panel-card"><div className="card-heading"><div><span className="eyebrow">ACCOUNT</span><h3>Workspace settings</h3></div><Settings2 size={19}/></div><p>Signed in as <strong>{session.user.email}</strong></p><p className="muted">Your screenshots are stored in a private Supabase Storage bucket under your user ID. Signal and session records are protected by Row Level Security.</p><button className="secondary-button" onClick={signOut}>Sign out</button></section>}
-  <footer>TRADING ASSISTANT <span>•</span> REAL + OTC <span>•</span> {new Date().getFullYear()}</footer></section></main>;
+  return <main className="download-shell">
+    <header className="site-header">
+      <a className="brand" href="#" aria-label="Trade Assist home"><span className="brand-mark">TA</span><span><strong>TRADE<span>ASSIST</span></strong><small>CHART INTELLIGENCE</small></span></a>
+      <span className="header-status"><i/> EXTENSION PORTAL</span>
+    </header>
+    <section className="hero">
+      <div className="hero-copy">
+        <span className="eyebrow"><Sparkles size={14}/> POCKET OPTION COMPANION</span>
+        <h1>Sharper chart reads.<br/><em>One focused workspace.</em></h1>
+        <p>Trade Assist brings AI-assisted chart interpretation directly into your browser. Capture the chart, choose your settings, and review the analysis without juggling separate tools.</p>
+        <div className="hero-actions">
+          <a className="button-primary" href={projectZip}><Download size={17}/> Download project ZIP</a>
+          <a className="button-quiet" href={repository} target="_blank" rel="noreferrer">View source <ArrowUpRight size={15}/></a>
+        </div>
+        <p className="download-note"><ShieldCheck size={14}/> Source package from the official GitHub repository. Review the included files before installing.</p>
+      </div>
+      <div className="hero-visual" aria-label="Trade Assist extension preview">
+        <div className="visual-top"><span/><span/><span/><small>TRADE ASSIST · CHART INTELLIGENCE</small></div>
+        <div className="visual-label">MARKET SNAPSHOT <b>REAL · M1</b></div>
+        <div className="chart-art"><div className="chart-grid"/><svg viewBox="0 0 460 180" role="img" aria-label="Decorative market chart"><path d="M0 132 L35 118 L64 135 L92 94 L121 108 L150 75 L178 96 L209 55 L240 73 L270 39 L302 61 L331 32 L362 55 L394 20 L430 38 L460 12" fill="none" stroke="#62dcb6" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/><path d="M0 132 L35 118 L64 135 L92 94 L121 108 L150 75 L178 96 L209 55 L240 73 L270 39 L302 61 L331 32 L362 55 L394 20 L430 38 L460 12 L460 180 L0 180Z" fill="url(#fill)" opacity=".18"/><defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#62dcb6"/><stop offset="1" stopColor="#62dcb6" stopOpacity="0"/></linearGradient></defs></svg></div>
+        <div className="signal-preview"><span className="signal-icon"><Sparkles size={16}/></span><div><small>AI INTERPRETATION</small><strong>Chart analysis, in your browser</strong></div><span className="ready">READY</span></div>
+      </div>
+    </section>
+    <section className="feature-strip">
+      <article><span className="feature-icon"><MonitorDown size={19}/></span><div><strong>Browser-first workflow</strong><p>Capture and analyze from the extension popup.</p></div></article>
+      <article><span className="feature-icon"><ShieldCheck size={19}/></span><div><strong>Private account access</strong><p>Your authenticated workspace stays protected.</p></div></article>
+      <article><span className="feature-icon"><Sparkles size={19}/></span><div><strong>Multiple AI providers</strong><p>Provider selection is managed in the extension.</p></div></article>
+    </section>
+    <section className="install-section">
+      <div className="section-intro"><span className="eyebrow">GETTING STARTED</span><h2>Install in a few steps.</h2><p>This portal is for downloading the extension package and installation guidance. Chart analysis happens in the browser extension.</p></div>
+      <div className="steps">
+        <article><span>01</span><FileArchive size={22}/><h3>Download the ZIP</h3><p>Download the repository ZIP and extract it on a computer. The extension files are inside the <code>extension/</code> folder.</p></article>
+        <article><span>02</span><Chrome size={22}/><h3>Load the extension</h3><p>Open your Chromium browser's extensions page, enable Developer mode, and choose <b>Load unpacked</b>. Select the extracted <code>extension/</code> folder.</p></article>
+        <article><span>03</span><CheckCircle2 size={22}/><h3>Connect and capture</h3><p>Configure <code>extension/config.js</code> as documented, sign in, open a supported Pocket Option chart, and capture it.</p></article>
+      </div>
+    </section>
+    <section className="compatibility">
+      <div><Smartphone size={20}/><span><strong>Mobile browser support</strong><small>Requires a Chromium-based Android browser that supports unpacked Manifest V3 extensions. Support varies by browser.</small></span></div>
+      <a href={repository} target="_blank" rel="noreferrer">Installation documentation <BookOpen size={15}/></a>
+    </section>
+    <footer><span>TRADE ASSISTANT</span><span>AI-assisted interpretation · No automated trades</span><a href={repository} target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={13}/></a></footer>
+  </main>;
 }
-function Brand(){return <div className="brand"><div className="brand-mark"><Activity size={20}/></div><div><strong>TRADE<span>ASSIST</span></strong><small>ANALYSIS WORKSPACE</small></div></div>}
