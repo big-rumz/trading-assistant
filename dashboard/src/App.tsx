@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowUpRight, BookOpen, CheckCircle2, Chrome, Download, FileArchive, MonitorDown, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
+import { ArrowUpRight, BookOpen, CheckCircle2, Chrome, Download, FileArchive, MonitorDown, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
 
 const projectZip = "https://github.com/big-rumz/trading-assistant/archive/refs/heads/main.zip";
 const repository = "https://github.com/big-rumz/trading-assistant";
