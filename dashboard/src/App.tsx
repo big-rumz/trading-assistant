@@ -1,6 +1,6 @@
 import { ArrowUpRight, BookOpen, CheckCircle2, Chrome, Download, FileArchive, MonitorDown, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
 
-const projectZip = "https://github.com/big-rumz/trading-assistant/archive/refs/heads/main.zip";
+const extensionZip = "https://github.com/big-rumz/trading-assistant/releases/download/extension-latest/trading-assistant-extension.zip";
 const repository = "https://github.com/big-rumz/trading-assistant";
 
 export default function App() {
@@ -15,10 +15,10 @@ export default function App() {
         <h1>Sharper chart reads.<br/><em>One focused workspace.</em></h1>
         <p>Trade Assist brings AI-assisted chart interpretation directly into your browser. Capture the chart, choose your settings, and review the analysis without juggling separate tools.</p>
         <div className="hero-actions">
-          <a className="button-primary" href={projectZip}><Download size={17}/> Download project ZIP</a>
+          <a className="button-primary" href={extensionZip}><Download size={17}/> Download extension ZIP</a>
           <a className="button-quiet" href={repository} target="_blank" rel="noreferrer">View source <ArrowUpRight size={15}/></a>
         </div>
-        <p className="download-note"><ShieldCheck size={14}/> Source package from the official GitHub repository. Review the included files before installing.</p>
+        <p className="download-note"><ShieldCheck size={14}/> Standalone extension package from the official GitHub release. No backend secrets are included.</p>
       </div>
       <div className="hero-visual" aria-label="Trade Assist extension preview">
         <div className="visual-top"><span/><span/><span/><small>TRADE ASSIST · CHART INTELLIGENCE</small></div>
@@ -35,9 +35,9 @@ export default function App() {
     <section className="install-section">
       <div className="section-intro"><span className="eyebrow">GETTING STARTED</span><h2>Install in a few steps.</h2><p>This portal is for downloading the extension package and installation guidance. Chart analysis happens in the browser extension.</p></div>
       <div className="steps">
-        <article><span>01</span><FileArchive size={22}/><h3>Download the ZIP</h3><p>Download the repository ZIP and extract it on a computer. The extension files are inside the <code>extension/</code> folder.</p></article>
+        <article><span>01</span><FileArchive size={22}/><h3>Download the extension ZIP</h3><p>Download and extract the standalone package. The extracted folder contains the extension manifest and required runtime files.</p></article>
         <article><span>02</span><Chrome size={22}/><h3>Load the extension</h3><p>Open your Chromium browser's extensions page, enable Developer mode, and choose <b>Load unpacked</b>. Select the extracted <code>extension/</code> folder.</p></article>
-        <article><span>03</span><CheckCircle2 size={22}/><h3>Connect and capture</h3><p>Configure <code>extension/config.js</code> as documented, sign in, open a supported Pocket Option chart, and capture it.</p></article>
+        <article><span>03</span><CheckCircle2 size={22}/><h3>Connect and capture</h3><p>Open the extension toolbar menu, sign in with your account, open a supported Pocket Option chart, and capture it.</p></article>
       </div>
     </section>
     <section className="compatibility">
