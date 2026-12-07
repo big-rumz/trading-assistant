@@ -21,11 +21,22 @@ function escapeHtml(value) {
 }
 function renderResult(result) {
   lastResult = result;
-  $("result").innerHTML = '<span class="badge ' + escapeHtml(result.decision) + '">' + escapeHtml(result.decision) +
-    '</span><p><b>' + Number(result.confidence) + '%</b> interpretation confidence · ' + escapeHtml(result.recommendedExpiry) +
-    ' expiry</p><p>' + escapeHtml(result.reason) + '</p><p class="muted">Payout gate: ' +
-    escapeHtml(result.payoutGate) + ' · ' + escapeHtml(result.marketType) +
-    '</p><p class="muted">Model: ' + escapeHtml(result.modelLabel || result.model || "Unknown") + '</p><p class="muted">Confidence is not win probability. Verify independently; no trades are placed.</p>';
+  const decision = ["CALL", "PUT", "WAIT"].includes(String(result.decision).toUpperCase())
+    ? String(result.decision).toUpperCase() : "WAIT";
+  const confidence = Math.max(0, Math.min(100, Number(result.confidence) || 0));
+  const model = result.modelLabel || result.model || "Configured vision model";
+  $("result").innerHTML =
+    '<div class="result-top"><span class="muted">AI INTERPRETATION</span><span class="badge ' + decision + '">' + decision + '</span></div>' +
+    '<div class="result-score"><strong>' + confidence + '%</strong><span>interpretation confidence</span></div>' +
+    '<div class="result-meter" role="presentation"><i style="width:' + confidence + '%"></i></div>' +
+    '<p class="result-explanation">' + escapeHtml(result.reason || "No explanation was returned.") + '</p>' +
+    '<div class="result-meta">' +
+      '<div><small>MARKET</small><strong>' + escapeHtml(result.marketType || "—") + '</strong></div>' +
+      '<div><small>EXPIRY</small><strong>' + escapeHtml(result.recommendedExpiry || "—") + '</strong></div>' +
+      '<div><small>PAYOUT CHECK</small><strong>' + escapeHtml(result.payoutGate || "—") + '</strong></div>' +
+      '<div><small>VISION MODEL</small><strong>' + escapeHtml(model) + '</strong></div>' +
+    '</div>' +
+    '<p class="result-disclaimer">Confidence is not win probability. Verify independently. Trade Assist does not place trades.</p>';
   $("result").classList.remove("hidden");
   chrome.runtime.sendMessage({ type: "SHOW_ANALYSIS", result }).catch(() => {});
 }
