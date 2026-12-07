@@ -1,0 +1,36 @@
+TRADE ASSISTANT — INSTALLATION GUIDE
+
+PACKAGE CONTENTS
+This ZIP contains the unpacked Chromium extension files at its root.
+Do not load the ZIP file itself. Extract it first.
+
+DESKTOP CHROMIUM INSTALLATION
+1. Extract trading-assistant-extension.zip into a folder.
+2. Open chrome://extensions (or your Chromium browser's extensions page).
+3. Enable Developer mode.
+4. Select Load unpacked.
+5. Choose the extracted folder — the folder that directly contains manifest.json.
+6. Pin Trade Assistant to the browser toolbar.
+7. Open a supported Pocket Option chart, open the extension, and sign in.
+
+ANDROID
+Android browsers differ in extension support. Use a Chromium-based Android browser
+that explicitly supports unpacked Manifest V3 extensions. In that browser, open its
+extension manager and load the extracted folder if supported. Chrome for Android
+does not provide desktop-style Load unpacked support.
+
+ACCOUNT AND SECURITY
+The package contains the Supabase project URL and publishable client key required
+for sign-in. These are public client configuration values. It does not contain
+Supabase service-role keys, Cloudflare API tokens, Groq keys, Gemini keys, or other
+server secrets. Never add those secrets to extension files.
+
+USE
+1. Sign in.
+2. Select market type, timeframe, expiry, and model available in the build.
+3. Capture the visible chart and review the screenshot.
+4. Select Analyze chart.
+5. Review the interpretation and verify independently.
+
+Trade Assist provides decision support only. It does not place trades. AI confidence
+is not a probability of winning.
