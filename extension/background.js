@@ -28,9 +28,12 @@ async function workerRequest(path, options={}) {
 }
 async function finishJob(jobId, job, tabId) {
   if(job?.status==="COMPLETED"&&job.result){
-    const saved={jobId,result:job.result,savedAt:job.completedAt||new Date().toISOString()};
-    await chrome.storage.local.set({lastAnalysis:saved});
-    if(tabId) chrome.tabs.sendMessage(tabId,{type:"ANALYSIS_COMPLETE",analysis:saved}).catch(()=>{});
+    const stored=await chrome.storage.local.get(["lastAnalysis"]);
+    if(stored.lastAnalysis?.jobId!==jobId){
+      const saved={jobId,result:job.result,savedAt:job.completedAt||new Date().toISOString(),tabId:tabId||null};
+      await chrome.storage.local.set({lastAnalysis:saved,pendingSignalNotification:{jobId,tabId:tabId||null}});
+      if(tabId) chrome.tabs.sendMessage(tabId,{type:"ANALYSIS_COMPLETE",analysis:saved}).catch(()=>{});
+    }
   }
   if(["COMPLETED","FAILED","CANCELLED"].includes(job?.status)){
     await chrome.alarms.clear(ALARM_PREFIX+jobId);
@@ -86,6 +89,22 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
       if(!id)throw new Error("There is no active analysis job.");
       const job=await workerRequest("/api/jobs/"+encodeURIComponent(id)+"/cancel",{method:"POST",body:"{}"});
       sendResponse({ok:true,job}); return;
+    }
+    if(message.type==="GET_PENDING_SIGNAL_NOTIFICATION"){
+      const stored=await chrome.storage.local.get(["lastAnalysis","pendingSignalNotification"]);
+      const pending=stored.pendingSignalNotification;
+      const tabId=sender?.tab?.id;
+      if(pending?.tabId===tabId&&stored.lastAnalysis?.jobId===pending.jobId){
+        sendResponse({ok:true,analysis:stored.lastAnalysis});
+      } else sendResponse({ok:true,analysis:null});
+      return;
+    }
+    if(message.type==="ACK_SIGNAL_NOTIFICATION"){
+      const stored=await chrome.storage.local.get(["pendingSignalNotification"]);
+      if(stored.pendingSignalNotification?.jobId===message.jobId){
+        await chrome.storage.local.remove("pendingSignalNotification");
+      }
+      sendResponse({ok:true}); return;
     }
     if(message.type==="GET_SIGNAL_HISTORY"){
       const limit=Math.max(1,Math.min(100,Number(message.limit)||3));
