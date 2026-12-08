@@ -38,5 +38,5 @@ Deno.test("accepts high-confidence visual candles as estimated data, not platfor
 });
 Deno.test("requires a fresh contract entry quote", () => {
   const result = analyzeTechnicalData({ source: "platform", sourceConfidence: 1, candles: makeCandles() }, { timeframe: "M1", expiryTime: "1m" });
-  if (result.decision !== "WAIT" || !result.riskFlags.includes("PLATFORM_ENTRY_QUOTE_UNAVAILABLE")) throw new Error("Missing entry quote must return WAIT.");
+  if (result.decision !== "WAIT" || !result.riskFlags.includes("PLATFORM_ENTRY_QUOTE_UNAVAILABLE") || !result.riskFlags.includes("DEVELOPING_CANDLE_UNAVAILABLE_FOR_SHORT_EXPIRY")) throw new Error("Missing entry quote and live-candle context must return WAIT.");
 });
