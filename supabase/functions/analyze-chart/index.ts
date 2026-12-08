@@ -302,7 +302,7 @@ Deno.serve(async (req: Request) => {
     }
     if (visualCandles.length >= 30) {
       const visualData: MarketData = { source: "visual", sourceConfidence: Number.isFinite(visualConfidence) ? visualConfidence : 0, candles: visualCandles, developingCandle, entryPrice: visualEntryPrice, entryPriceSource: visualEntryPrice !== null ? "visual_quote_estimate" : null, entryTimestamp: visualEntryPrice !== null ? capturedAt : null, capturedAt, symbol: typeof marketData?.symbol === "string" ? marketData.symbol : null };
-      technicalAnalysis = { ...analyzeTechnicalData(visualData, { timeframe: String(timeframe), expiryTime: String(expiry) }), visualExtraction: { method: "selected_model_visual_ohlc", confidence: visualData.sourceConfidence, timestampAlignment: "estimated_from_chart_order" } };
+      technicalAnalysis = analyzeTechnicalData(visualData, { timeframe: String(timeframe), expiryTime: String(expiry) });
     }
   }
   // Enforce payout eligibility in code, not by relying on the vision model to obey the prompt.
