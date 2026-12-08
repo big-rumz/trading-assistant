@@ -184,6 +184,7 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   const developingAge=developing?Math.max(0,(now-developing.timestamp)/1000):null;
   const lateCandle=developingAge!==null&&developingAge>barSeconds*.8;
   if(lateCandle)flags.push("LATE_CANDLE_ENTRY_WINDOW");
+  if(!developing&&expiry<=barSeconds*2)flags.push("DEVELOPING_CANDLE_UNAVAILABLE_FOR_SHORT_EXPIRY");
   if(expiry<barSeconds*.5)flags.push("EXPIRY_SHORTER_THAN_CHART_CONTEXT");
   const entryPrice=finite(input.entryPrice)?input.entryPrice:null;
   if(entryPrice===null)flags.push("PLATFORM_ENTRY_QUOTE_UNAVAILABLE");
