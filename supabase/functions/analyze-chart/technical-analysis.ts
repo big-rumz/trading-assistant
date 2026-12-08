@@ -4,6 +4,8 @@ export type MarketData = {
   sourceConfidence: number;
   candles: Candle[];
   developingCandle?: Candle | null;
+  higherTimeframe?: string | null;
+  higherTimeframeCandles?: Candle[];
   entryPrice?: number | null;
   entryTimestamp?: number | null;
   expiryTimestamp?: number | null;
@@ -124,6 +126,13 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   if(input.source!=="platform"&&input.source!=="visual")flags.push("UNKNOWN_CANDLE_SOURCE");
   const closes=clean.map(x=>x.close),last=clean[clean.length-1],previous=clean[clean.length-2];
   const atrValue=atr(clean),fast=ema(closes,9),slow=ema(closes,21),momentumRsi=rsi(closes);
+  const higherCandles=Array.isArray(input.higherTimeframeCandles)?input.higherTimeframeCandles.slice(-300):[];
+  let higherTimeframeContext: { timeframe: string | null; trend: string; aligned: boolean | null; candleCount: number } = { timeframe: input.higherTimeframe || null, trend: "UNAVAILABLE", aligned: null, candleCount: 0 };
+  if(higherCandles.length>=30&&higherCandles.every((x,i)=>[x.timestamp,x.open,x.high,x.low,x.close].every(finite)&&x.high>=Math.max(x.open,x.close)&&x.low<=Math.min(x.open,x.close)&&x.high>=x.low&&(i===0||x.timestamp>higherCandles[i-1].timestamp))){
+    const htfCloses=higherCandles.map(x=>x.close),htfFast=ema(htfCloses,9),htfSlow=ema(htfCloses,21);
+    const htfTrend=htfFast[htfFast.length-1]>htfSlow[htfSlow.length-1]?"BULLISH":htfFast[htfFast.length-1]<htfSlow[htfSlow.length-1]?"BEARISH":"SIDEWAYS";
+    higherTimeframeContext={timeframe:input.higherTimeframe||null,trend:htfTrend,aligned:htfTrend==="SIDEWAYS"?null:htfTrend===winner,candleCount:higherCandles.length};
+  }
   const patterns=candlePattern(clean),structure=marketStructure(clean,atrValue||0);
   const levels=nearestLevels(clean,structure.pivots,last.close,atrValue||0);
   const gaps=fairValueGaps(clean),orderBlock=orderBlockCandidate(clean,atrValue,structure.bos);
@@ -177,6 +186,7 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
     candleCount:clean.length,latestCandle:{timestamp:last.timestamp,open:last.open,high:last.high,low:last.low,close:last.close,bodyRatio:Number(bodyRatio.toFixed(3))},
     developingCandle:developing?{timestamp:developing.timestamp,open:developing.open,high:developing.high,low:developing.low,close:developing.close,provisional:true}:null,
     patterns,marketStructure:{trend:structure.trend,bos:structure.bos,choch:structure.bos==="BULLISH"&&structure.trend==="BEARISH"?"BULLISH":structure.bos==="BEARISH"&&structure.trend==="BULLISH"?"BEARISH":null,sweepHigh:structure.sweepHigh,sweepLow:structure.sweepLow,swingHighs:structure.swingHighs,swingLows:structure.swingLows},
+    higherTimeframeContext,
     supportResistance:levels,smc:{fairValueGaps:gaps,orderBlockCandidate:orderBlock},momentum:{rsi:momentumRsi===null?null:Number(momentumRsi.toFixed(2)),ema9:Number(fast[fast.length-1].toPrecision(8)),ema21:Number(slow[slow.length-1].toPrecision(8)),macd:macdValue?{line:Number(macdValue.line.toPrecision(8)),signal:Number(macdValue.signal.toPrecision(8)),histogram:Number(macdValue.histogram.toPrecision(8))}:null,direction:rsiDirection},
     volatility:{atr:atrValue,rangeRatio:volatilityRatio===null?null:Number(volatilityRatio.toFixed(2)),regime:volatilityRatio!==null&&volatilityRatio>2?"EXPANSION":structure.trend==="RANGING"?"CONTRACTION_OR_RANGE":"NORMAL"},
     expiry:{timeframe:settings.timeframe,expiryTime:settings.expiryTime,entryTimestamp:hasEntryTimestamp?entryTime:null,expiryTimestamp:expiryTime,lateCandle,entryPrice:finite(input.entryPrice)?input.entryPrice:null,entryPriceSource:finite(input.entryPrice)?"platform_quote":null},
