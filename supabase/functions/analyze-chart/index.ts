@@ -302,7 +302,7 @@ Deno.serve(async (req: Request) => {
         developingCandle = { timestamp: capturedAt - developingAge * 1000, open: open as number, high: high as number, low: low as number, close: close as number };
       }
     }
-    if (visualCandles.length >= 30) {
+    if (visualCandles.length >= 30 && visualCandles.length === rawCandles.length) {
       const visualData: MarketData = { source: "visual", sourceConfidence: Number.isFinite(visualConfidence) ? visualConfidence : 0, candles: visualCandles, developingCandle, entryPrice: visualEntryPrice, entryPriceSource: visualEntryPriceSource, entryTimestamp: visualEntryPrice !== null ? (typeof marketData?.entryTimestamp === "number" && Number.isFinite(marketData.entryTimestamp) ? marketData.entryTimestamp : capturedAt) : null, capturedAt, symbol: typeof marketData?.symbol === "string" ? marketData.symbol : null };
       technicalAnalysis = analyzeTechnicalData(visualData, { timeframe: String(timeframe), expiryTime: String(expiry) });
     }
