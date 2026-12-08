@@ -1,36 +1,30 @@
-TRADE ASSISTANT — INSTALLATION GUIDE
+TRADE ASSIST — INSTALLATION
 
-PACKAGE CONTENTS
-This ZIP contains the unpacked Chromium extension files at its root.
-Do not load the ZIP file itself. Extract it first.
+1. Download trading-assistant-extension.zip from the official GitHub release.
+2. Extract the ZIP into a folder on your device.
+3. Open a Chromium browser that supports unpacked Manifest V3 extensions.
+4. Open its Extensions page, enable Developer mode, and choose Load unpacked.
+5. Select the extracted folder.
 
-DESKTOP CHROMIUM INSTALLATION
-1. Extract trading-assistant-extension.zip into a folder.
-2. Open chrome://extensions (or your Chromium browser's extensions page).
-3. Enable Developer mode.
-4. Select Load unpacked.
-5. Choose the extracted folder — the folder that directly contains manifest.json.
-6. Pin Trade Assistant to the browser toolbar.
-7. Open a supported Pocket Option chart, open the extension, and sign in.
+ACCOUNT
+- Create an account or sign in from the extension popup.
+- If email confirmation is enabled, confirm your email before signing in.
+- Use Forgot password to request a secure reset email.
+- Change password from the account menu after signing in.
 
-ANDROID
-Android browsers differ in extension support. Use a Chromium-based Android browser
-that explicitly supports unpacked Manifest V3 extensions. In that browser, open its
-extension manager and load the extracted folder if supported. Chrome for Android
-does not provide desktop-style Load unpacked support.
+ANALYSIS
+- Open a Pocket Option chart and choose the extension popup.
+- Capture the visible chart, review the screenshot, and start analysis.
+- Analysis continues in the background after the popup closes.
+- A compact CALL / PUT / WAIT notification appears on the originating chart when analysis completes.
+- Click the notification to open the full in-page panel.
+- The full panel contains recent signal history. The toolbar popup does not show trade history.
+- Saved signals expire automatically after 24 hours.
 
-ACCOUNT AND SECURITY
-The package contains the Supabase project URL and publishable client key required
-for sign-in. These are public client configuration values. It does not contain
-Supabase service-role keys, Cloudflare API tokens, Groq keys, Gemini keys, or other
-server secrets. Never add those secrets to extension files.
+SECURITY
+- The package contains only the Supabase project URL and publishable key.
+- Never add service-role keys, Cloudflare API tokens, or model provider keys to extension/config.js.
+- Trade Assist provides decision support only and never places trades automatically.
 
-USE
-1. Sign in.
-2. Select market type, timeframe, expiry, and model available in the build.
-3. Capture the visible chart and review the screenshot.
-4. Select Analyze chart.
-5. Review the interpretation and verify independently.
-
-Trade Assist provides decision support only. It does not place trades. AI confidence
-is not a probability of winning.
+SUPPORT
+Source: https://github.com/big-rumz/trading-assistant

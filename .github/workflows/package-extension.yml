@@ -15,43 +15,47 @@ jobs:
   package:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Validate extension manifest
-        run: node -e "const m=require('./extension/manifest.json'); if(m.manifest_version!==3) throw new Error('Expected Manifest V3'); if(!m.background?.service_worker) throw new Error('Missing service worker'); console.log(m.name+' '+m.version)"
-
-      - name: Check extension JavaScript syntax
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extension/package.json
+      - name: Install pinned extension dependencies
+        working-directory: extension
+        run: npm install --package-lock-only && npm ci
+      - name: Build React + TypeScript popup
+        working-directory: extension
+        run: npm run build
+      - name: Validate manifest and extension scripts
         run: |
+          node -e "const m=require('./extension/manifest.json'); if(m.manifest_version!==3 || m.action.default_popup!=='popup.html') throw new Error('Invalid Manifest V3 popup configuration'); console.log(m.name+' '+m.version)"
           node --check extension/background.js
           node --check extension/content.js
-          node --check extension/popup.js
           node --check extension/config.js
-
-      - name: Build standalone ZIP
+      - name: Assemble extension package
         run: |
-          cd extension
-          zip -r "$GITHUB_WORKSPACE/trading-assistant-extension.zip" . -x "*.DS_Store" "__MACOSX/*"
-          unzip -l "$GITHUB_WORKSPACE/trading-assistant-extension.zip"
-
-      - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+          mkdir -p package
+          cp extension/manifest.json extension/background.js extension/content.js extension/config.js extension/INSTALLATION.txt package/
+          cp extension/dist/index.html package/popup.html
+          cp -r extension/dist/assets package/assets
+          (cd package && zip -r "$GITHUB_WORKSPACE/trading-assistant-extension.zip" . -x "*.DS_Store" "__MACOSX/*")
+          unzip -l trading-assistant-extension.zip
+      - uses: actions/upload-artifact@v4
         with:
           name: trading-assistant-extension
           path: trading-assistant-extension.zip
           if-no-files-found: error
           retention-days: 30
-
       - name: Publish latest extension package
         uses: softprops/action-gh-release@v2
         with:
           tag_name: extension-latest
           name: Trading Assistant Extension — Latest
           body: |
-            Automatically packaged from the main branch.
+            React + TypeScript Manifest V3 extension package.
 
             Download **trading-assistant-extension.zip**, extract it, then load the extracted folder in a Chromium browser that supports unpacked Manifest V3 extensions.
-
             See INSTALLATION.txt included in the ZIP.
           files: trading-assistant-extension.zip
           overwrite_files: true

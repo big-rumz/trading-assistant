@@ -13,9 +13,17 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+        working-directory: dashboard
       - run: npm run typecheck
+        working-directory: dashboard
       - run: npm run build
-      - run: node --check extension/background.js
-      - run: node --check extension/content.js
-      - run: node --check extension/popup.js
-      - run: node -e "JSON.parse(require('fs').readFileSync('extension/manifest.json','utf8'))"
+        working-directory: dashboard
+      - name: Build extension React popup
+        working-directory: extension
+        run: npm install && npm run build
+      - name: Validate extension scripts and manifest
+        run: |
+          node --check extension/background.js
+          node --check extension/content.js
+          node --check extension/config.js
+          node -e "JSON.parse(require('fs').readFileSync('extension/manifest.json','utf8'))"
