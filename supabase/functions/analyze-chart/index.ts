@@ -129,6 +129,7 @@ Deno.serve(async (req: Request) => {
   const technicalAnalysis = marketData
     ? analyzeTechnicalData(marketData, { timeframe: String(timeframe), expiryTime: String(expiry) })
     : { status: "UNAVAILABLE", usable: false, decision: "WAIT", reason: "Reliable structured candle data was not supplied.", expiry: null, riskFlags: ["STRUCTURED_CANDLE_DATA_UNAVAILABLE"] };
+  const historicalEvidence = record(body.historicalEvidence) ? body.historicalEvidence : { scope: "unavailable", note: "No historical outcomes were supplied." };
   if (market !== "REAL" && market !== "OTC") return reply({ error: "marketType must be REAL or OTC." }, 400);
   if (typeof timeframe !== "string" || !TIMEFRAMES.has(timeframe)) return reply({ error: "Unsupported timeframe." }, 400);
   if (typeof expiry !== "string" || !EXPIRIES.has(expiry)) return reply({ error: "Unsupported expiryTime." }, 400);
@@ -142,6 +143,7 @@ Deno.serve(async (req: Request) => {
     "This is fixed-expiry directional analysis, not a spot-Forex hold-until-target trade. Prioritize immediate candle behaviour and whether price can finish on the correct side of the actual contract entry quote at expiry. Higher-timeframe trend and SMC-style structure are context only.",
     "Never treat an unfinished candle as closed. Distinguish observed OHLC from provisional developing-candle values. Treat support/resistance as reaction zones and SMC labels as price-action interpretations, not proof of institutional orders.",
     "Deterministic technical evidence (JSON): " + JSON.stringify(technicalAnalysis),
+    "Relevant personal historical outcomes (JSON): " + JSON.stringify(historicalEvidence) + ". Treat these only as descriptive historical evidence, never as a guaranteed probability or standalone trade trigger. Exclude not-traded records and do not over-weight small samples.",
     "If deterministic candle data is unavailable, unreliable, insufficient, late for the selected expiry, or the engine returns WAIT, the final decision must be WAIT. If the engine has a directional decision, do not return the opposite direction; return WAIT when AI interpretation conflicts.",
     "If the chart is blurry, cropped, obstructed, lacks enough candle history or is ambiguous, return WAIT.",
     "Return ONLY JSON with keys: decision (CALL|PUT|WAIT), confidence (0-100), recommendedExpiry (30s|1m|2m|3m|5m), detectedPayout (number or null), reason (string), chartQuality (GOOD|LIMITED|POOR), trend (BULLISH|BEARISH|SIDEWAYS|UNCLEAR), riskFlags (string array).",
@@ -298,6 +300,7 @@ Deno.serve(async (req: Request) => {
     chartQuality: quality,
     trend: parsed.trend ?? "UNCLEAR",
     technicalAnalysis,
+    historicalEvidence,
     entryPrice: technicalAnalysis?.expiry?.entryPrice ?? null,
     entryPriceSource: technicalAnalysis?.expiry?.entryPriceSource ?? null,
     entryTimestamp: technicalAnalysis?.expiry?.entryTimestamp ? new Date(technicalAnalysis.expiry.entryTimestamp).toISOString() : null,
