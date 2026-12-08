@@ -126,7 +126,7 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   const confidence=clamp(Number(input.sourceConfidence)||0,0,1);
   if(input.source==="visual"&&confidence<.75)flags.push("LOW_VISUAL_EXTRACTION_CONFIDENCE");
   if(input.source!=="platform"&&input.source!=="visual")flags.push("UNKNOWN_CANDLE_SOURCE");
-  const closes=clean.map(x=>x.close),last=clean[clean.length-1],previous=clean[clean.length-2];
+  const closes=clean.map(x=>x.close),last=clean[clean.length-1],previous=clean[clean.length-2],developingCandle=input.developingCandle||null;
   const atrValue=atr(clean),fast=ema(closes,9),slow=ema(closes,21),momentumRsi=rsi(closes);
   const higherCandles=Array.isArray(input.higherTimeframeCandles)?input.higherTimeframeCandles.slice(-300):[];
   let higherTimeframeContext: { timeframe: string | null; trend: string; aligned: boolean | null; candleCount: number } = { timeframe: input.higherTimeframe || null, trend: "UNAVAILABLE", aligned: null, candleCount: 0 };
@@ -153,6 +153,15 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   const rsiDirection=momentumRsi===null?null:momentumRsi>=55&&momentumRsi<=75?"BULLISH":momentumRsi<=45&&momentumRsi>=25?"BEARISH":null;
   add(rsiDirection,1);
   add(macdValue ? (macdValue.histogram>0?"BULLISH":macdValue.histogram<0?"BEARISH":null) : null,1);
+  if(developingCandle){
+    const validDeveloping=[developingCandle.timestamp,developingCandle.open,developingCandle.high,developingCandle.low,developingCandle.close].every(finite)&&developingCandle.high>=Math.max(developingCandle.open,developingCandle.close)&&developingCandle.low<=Math.min(developingCandle.open,developingCandle.close)&&developingCandle.high>=developingCandle.low;
+    if(!validDeveloping)flags.push("INVALID_DEVELOPING_CANDLE");
+    else{
+      const liveRange=developingCandle.high-developingCandle.low,liveBody=Math.abs(developingCandle.close-developingCandle.open),liveBodyRatio=liveRange?liveBody/liveRange:0;
+      if(liveBodyRatio>.55)add(developingCandle.close>developingCandle.open?"BULLISH":"BEARISH",0.5);
+      if(liveBodyRatio<.12)flags.push("DEVELOPING_CANDLE_INDECISION");
+    }
+  }
   const winner=directionScores.BULLISH>directionScores.BEARISH?"BULLISH":directionScores.BEARISH>directionScores.BULLISH?"BEARISH":"NEUTRAL";
   if(higherTimeframeContext.trend!=="UNAVAILABLE"&&higherTimeframeContext.trend!=="SIDEWAYS")higherTimeframeContext.aligned=higherTimeframeContext.trend===winner;
   const margin=Math.abs(directionScores.BULLISH-directionScores.BEARISH);
@@ -171,7 +180,7 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   if(clean.slice(1).some((c,i)=>{const delta=c.timestamp-clean[i].timestamp;return delta<expectedIntervalMs*.5||delta>expectedIntervalMs*1.5;}))flags.push("IRREGULAR_CANDLE_INTERVALS");
   const now=Date.now(),inputEntryTimestamp=finite(input.entryTimestamp)?input.entryTimestamp:null,hasEntryTimestamp=inputEntryTimestamp!==null,entryTime=inputEntryTimestamp??now;
   const expiryTime=finite(input.expiryTimestamp)?input.expiryTimestamp:hasEntryTimestamp?entryTime+expiry*1000:null;
-  const developing=input.developingCandle||null;
+  const developing=developingCandle;
   const developingAge=developing?Math.max(0,(now-developing.timestamp)/1000):null;
   const lateCandle=developingAge!==null&&developingAge>barSeconds*.8;
   if(lateCandle)flags.push("LATE_CANDLE_ENTRY_WINDOW");
