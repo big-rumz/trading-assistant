@@ -1,63 +1,240 @@
 (() => {
   if (document.getElementById("trading-assistant-host")) return;
+
   const host = document.createElement("div");
   host.id = "trading-assistant-host";
-  Object.assign(host.style, { position:"fixed", right:"18px", bottom:"88px", zIndex:"2147483647", width:"320px", maxWidth:"calc(100vw - 28px)", fontFamily:"Inter,Arial,sans-serif", pointerEvents:"none" });
-  const shadow = host.attachShadow({ mode:"closed" });
+  Object.assign(host.style, {
+    position: "fixed", right: "14px", bottom: "76px", zIndex: "2147483647",
+    width: "min(310px, calc(100vw - 24px))", fontFamily: "Inter, Arial, sans-serif",
+    pointerEvents: "none"
+  });
+
+  const shadow = host.attachShadow({ mode: "closed" });
   const style = document.createElement("style");
   style.textContent = `
-    *{box-sizing:border-box}.launcher{pointer-events:auto;position:absolute;right:0;bottom:0;border:1px solid #39716d;border-radius:999px;padding:11px 15px;background:linear-gradient(120deg,#174c4a,#18344a);color:#a4f2d9;font:800 11px Inter,Arial,sans-serif;letter-spacing:.6px;box-shadow:0 8px 28px #0008;cursor:pointer}.panel{pointer-events:auto;background:linear-gradient(155deg,#122338,#0a1422);color:#edf4fb;border:1px solid #315168;border-radius:16px;box-shadow:0 18px 55px #0009;overflow:hidden;font:12px Inter,Arial,sans-serif;margin-bottom:10px}.handle{padding:13px 14px;background:linear-gradient(105deg,#163a43,#17283d);color:#69e1bd;font-weight:800;letter-spacing:1.1px;cursor:move;touch-action:none;display:flex;align-items:center;justify-content:space-between;user-select:none}.brand{display:flex;align-items:center;gap:9px}.mark{width:25px;height:25px;border-radius:8px;background:#1e5554;color:#8af0cf;display:grid;place-items:center;font-size:10px}.sub{display:block;color:#91a8ba;font-size:8px;letter-spacing:1.5px;margin-top:3px}.body{padding:15px}.hint{color:#a5b7c9;line-height:1.6}.decision{font-size:23px;font-weight:900;letter-spacing:1px;margin:2px 0 9px}.CALL{color:#62e2b7}.PUT{color:#ff8999}.WAIT{color:#f3cd7f}.meta{color:#8fa4b8;font-size:10px;margin-top:9px;line-height:1.55}.reason{line-height:1.6;color:#d4e0eb;margin:8px 0}.action{border:1px solid #355267;border-radius:8px;background:#102438;color:#c4d4e1;min-width:28px;height:27px;font-size:15px;cursor:pointer}.divider{height:1px;background:#253c50;margin:12px 0}.confidence{display:flex;align-items:center;justify-content:space-between;background:#0a1b29;border:1px solid #244354;border-radius:10px;padding:10px}.confidence small{display:block;color:#8299ad;font-size:9px}.confidence strong{font-size:17px;color:#e8f4fb}.tag{display:inline-block;border-radius:6px;padding:5px 7px;background:#173b3b;color:#77dfc0;font-size:9px;font-weight:800;letter-spacing:.6px}
+    *{box-sizing:border-box}
+    .launcher,.toast,.panel{pointer-events:auto;font-family:Inter,Arial,sans-serif}
+    .launcher{position:absolute;right:0;bottom:0;border:1px solid #39716d;border-radius:999px;padding:10px 14px;background:linear-gradient(120deg,#174c4a,#18344a);color:#a4f2d9;font-size:11px;font-weight:800;letter-spacing:.5px;box-shadow:0 7px 22px #0007;cursor:pointer}
+    .toast{position:relative;margin-bottom:10px;padding:12px 13px;border:1px solid #365a6a;border-radius:13px;background:linear-gradient(145deg,#142a3d,#0b1725);color:#edf4fb;box-shadow:0 12px 36px #0009;cursor:pointer}
+    .toast-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#8fa9bc;font-size:9px;font-weight:800;letter-spacing:1px}
+    .new{color:#72e0bf}.toast-main{display:flex;align-items:center;gap:10px;margin:7px 0 4px}
+    .decision{font-size:22px;font-weight:900;letter-spacing:.6px;line-height:1}
+    .CALL{color:#62e2b7}.PUT{color:#ff8999}.WAIT{color:#f3cd7f}
+    .confidence{color:#a9bbca;font-size:10px}
+    .summary{margin:6px 0 0;color:#d3e0ea;font-size:11px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .toast-foot{margin-top:8px;color:#75dabc;font-size:9px;font-weight:700}
+    .dismiss{position:absolute;right:8px;top:7px;border:0;background:transparent;color:#91a7b8;font-size:17px;cursor:pointer;padding:0 3px}
+    .panel{position:relative;margin-bottom:10px;background:linear-gradient(155deg,#122338,#0a1422);color:#edf4fb;border:1px solid #315168;border-radius:16px;box-shadow:0 18px 55px #0009;overflow:hidden;font-size:12px}
+    .handle{padding:12px 13px;background:linear-gradient(105deg,#163a43,#17283d);color:#69e1bd;font-weight:800;letter-spacing:1px;display:flex;align-items:center;justify-content:space-between;user-select:none;touch-action:none}
+    .brand{display:flex;align-items:center;gap:9px}.mark{width:25px;height:25px;border-radius:8px;background:#1e5554;color:#8af0cf;display:grid;place-items:center;font-size:10px}
+    .sub{display:block;color:#91a8ba;font-size:8px;letter-spacing:1.2px;margin-top:3px}
+    .body{padding:14px}.tag{display:inline-block;border-radius:6px;padding:5px 7px;background:#173b3b;color:#77dfc0;font-size:9px;font-weight:800;letter-spacing:.6px}
+    .panel-decision{font-size:26px;font-weight:900;letter-spacing:1px;margin:10px 0}
+    .confidence-box{display:flex;align-items:center;justify-content:space-between;background:#0a1b29;border:1px solid #244354;border-radius:10px;padding:10px}
+    .confidence-box small{display:block;color:#8299ad;font-size:9px}.confidence-box strong{font-size:17px;color:#e8f4fb}
+    .reason{line-height:1.6;color:#d4e0eb;margin:10px 0}
+    .meta{color:#8fa4b8;font-size:10px;margin-top:9px;line-height:1.55}
+    .divider{height:1px;background:#253c50;margin:12px 0}
+    .action{border:1px solid #355267;border-radius:8px;background:#102438;color:#c4d4e1;min-width:29px;height:28px;font-size:16px;cursor:pointer}
+    .panel-note{color:#8298aa;font-size:9px;line-height:1.5;margin-top:12px}
+    [hidden]{display:none!important}
   `;
+
   const panel = document.createElement("section");
   panel.className = "panel";
   panel.hidden = true;
-  panel.innerHTML = '<div class="handle"><div class="brand"><span class="mark">TA</span><span>TRADE ASSIST<span class="sub">PERSISTENT CHART INTELLIGENCE</span></span></div><button class="action close" aria-label="Minimize panel">−</button></div><div class="body"></div>';
+  panel.innerHTML = '<div class="handle"><div class="brand"><span class="mark">TA</span><span>TRADE ASSIST<span class="sub">FULL CHART ANALYSIS</span></span></div><button class="action close" type="button" aria-label="Minimize panel">−</button></div><div class="body"></div>';
+
+  const toast = document.createElement("section");
+  toast.className = "toast";
+  toast.hidden = true;
   const launcher = document.createElement("button");
   launcher.className = "launcher";
-  launcher.textContent = "✦ TRADE ASSIST";
   launcher.type = "button";
-  shadow.append(style, panel, launcher);
+  launcher.textContent = "✦ TRADE ASSIST";
+  shadow.append(style, panel, toast, launcher);
   document.documentElement.append(host);
+
   const body = shadow.querySelector(".body");
   let latest = null;
-  function showPanel() { panel.hidden = false; launcher.hidden = true; }
-  function hidePanel() { panel.hidden = true; launcher.hidden = false; }
-  function render(result, savedAt) {
-    if (!result) { body.textContent = "Capture a chart from the extension menu to start an AI analysis. Your completed results will remain available here."; return; }
-    latest = result;
-    body.replaceChildren();
-    const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = (result.marketType || "MARKET") + " · SAVED ANALYSIS";
-    const decision = document.createElement("div"); decision.className = "decision " + (["CALL","PUT","WAIT"].includes(String(result.decision).toUpperCase()) ? String(result.decision).toUpperCase() : "WAIT"); decision.textContent = String(result.decision || "WAIT").toUpperCase();
-    const confidence = document.createElement("div"); confidence.className = "confidence";
-    const left = document.createElement("span"); const small = document.createElement("small"); small.textContent = "Interpretation confidence"; left.append(small);
-    const value = document.createElement("strong"); value.textContent = Math.max(0,Math.min(100,Number(result.confidence)||0)) + "%"; confidence.append(left,value);
-    const reason = document.createElement("p"); reason.className = "reason"; reason.textContent = result.reason || "No explanation was returned.";
-    const divider = document.createElement("div"); divider.className = "divider";
-    const meta = document.createElement("div"); meta.className = "meta"; meta.textContent = "Expiry: " + (result.recommendedExpiry || "—") + " · Payout: " + (result.payoutGate || "—");
-    const model = document.createElement("div"); model.className = "meta"; model.textContent = "Model: " + (result.modelLabel || result.model || "Unknown");
-    const saved = document.createElement("div"); saved.className = "meta"; saved.textContent = "Saved result" + (savedAt ? " · " + new Date(savedAt).toLocaleString() : "") + ". Closing this panel will not delete it.";
-    const note = document.createElement("div"); note.className = "meta"; note.textContent = "Confidence is not win probability. Verify independently. No trades are placed.";
-    body.append(tag,decision,confidence,reason,divider,meta,model,saved,note);
+  let latestJobId = null;
+  let drag = null;
+
+  function safeDecision(result) {
+    const value = String(result?.decision || "WAIT").toUpperCase();
+    return ["CALL", "PUT", "WAIT"].includes(value) ? value : "WAIT";
   }
-  shadow.querySelector(".close").addEventListener("click", hidePanel);
-  launcher.addEventListener("click", showPanel);
-  const handle = shadow.querySelector(".handle"); let drag = null;
-  handle.addEventListener("pointerdown", e => { if (e.target.closest("button")) return; const r=host.getBoundingClientRect(); drag={x:e.clientX-r.left,y:e.clientY-r.top}; handle.setPointerCapture(e.pointerId); });
-  handle.addEventListener("pointermove", e => { if(!drag)return; host.style.left=Math.max(8,e.clientX-drag.x)+"px";host.style.top=Math.max(8,e.clientY-drag.y)+"px";host.style.right="auto";host.style.bottom="auto"; });
-  handle.addEventListener("pointerup",()=>drag=null); handle.addEventListener("pointercancel",()=>drag=null);
-  chrome.storage.local.get(["lastAnalysis","analysisPanelVisible"]).then(data => {
-    if (data.lastAnalysis) { render(data.lastAnalysis.result,data.lastAnalysis.savedAt); showPanel(); }
-    else render(null);
-    if (data.analysisPanelVisible === false) hidePanel();
+  function openPanel() {
+    panel.hidden = false;
+    toast.hidden = true;
+    launcher.hidden = true;
+    chrome.storage.local.set({ analysisPanelVisible: true }).catch(() => {});
+  }
+  function closePanel() {
+    panel.hidden = true;
+    launcher.hidden = false;
+    chrome.storage.local.set({ analysisPanelVisible: false }).catch(() => {});
+  }
+  function renderFull(saved) {
+    const result = saved?.result || saved;
+    if (!result) {
+      body.textContent = "Capture a chart from the extension menu to start an AI analysis.";
+      return;
+    }
+    latest = result;
+    const decision = safeDecision(result);
+    body.replaceChildren();
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = (result.marketType || "MARKET") + " · COMPLETED ANALYSIS";
+    const heading = document.createElement("div");
+    heading.className = "panel-decision " + decision;
+    heading.textContent = decision;
+    const confidence = document.createElement("div");
+    confidence.className = "confidence-box";
+    const label = document.createElement("span");
+    const small = document.createElement("small");
+    small.textContent = "Interpretation confidence";
+    label.append(small);
+    const score = document.createElement("strong");
+    score.textContent = Math.max(0, Math.min(100, Number(result.confidence) || 0)) + "%";
+    confidence.append(label, score);
+    const reason = document.createElement("p");
+    reason.className = "reason";
+    reason.textContent = result.reason || "No explanation was returned.";
+    const divider = document.createElement("div");
+    divider.className = "divider";
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.textContent = "Expiry: " + (result.recommendedExpiry || "—") + " · Payout: " + (result.payoutGate || "—");
+    const model = document.createElement("div");
+    model.className = "meta";
+    model.textContent = "Model: " + (result.modelLabel || result.model || "Unknown");
+    const savedAt = document.createElement("div");
+    savedAt.className = "meta";
+    savedAt.textContent = saved?.savedAt ? "Completed " + new Date(saved.savedAt).toLocaleString() : "Latest completed result";
+    const note = document.createElement("p");
+    note.className = "panel-note";
+    note.textContent = "Confidence is not win probability. Verify independently. Trade Assist does not place trades.";
+    body.append(tag, heading, confidence, reason, divider, meta, model, savedAt, note);
+  }
+  function showNotification(saved) {
+    const result = saved?.result || saved;
+    if (!result) return;
+    latest = result;
+    latestJobId = saved?.jobId || latestJobId;
+    const decision = safeDecision(result);
+    toast.replaceChildren();
+    const top = document.createElement("div");
+    top.className = "toast-top";
+    const brand = document.createElement("span");
+    brand.textContent = "TRADE ASSIST";
+    const fresh = document.createElement("span");
+    fresh.className = "new";
+    fresh.textContent = "NEW SIGNAL";
+    top.append(brand, fresh);
+    const close = document.createElement("button");
+    close.className = "dismiss";
+    close.type = "button";
+    close.setAttribute("aria-label", "Dismiss signal notification");
+    close.textContent = "×";
+    const main = document.createElement("div");
+    main.className = "toast-main";
+    const signal = document.createElement("strong");
+    signal.className = "decision " + decision;
+    signal.textContent = decision;
+    const confidence = document.createElement("span");
+    confidence.className = "confidence";
+    confidence.textContent = Math.max(0, Math.min(100, Number(result.confidence) || 0)) + "% confidence";
+    main.append(signal, confidence);
+    const summary = document.createElement("p");
+    summary.className = "summary";
+    summary.textContent = result.reason || "Your chart analysis is complete.";
+    const foot = document.createElement("div");
+    foot.className = "toast-foot";
+    foot.textContent = "Tap to open full analysis";
+    toast.append(top, close, main, summary, foot);
+    toast.hidden = false;
+    panel.hidden = true;
+    launcher.hidden = true;
+    close.addEventListener("click", event => {
+      event.stopPropagation();
+      toast.hidden = true;
+      launcher.hidden = false;
+      launcher.textContent = decision + " · VIEW SIGNAL";
+    });
+    toast.addEventListener("click", openPanel, { once: true });
+  }
+  function restoreLauncher(saved) {
+    if (!saved?.result) return;
+    latest = saved.result;
+    latestJobId = saved.jobId || null;
+    const decision = safeDecision(saved.result);
+    launcher.textContent = decision + " · VIEW SIGNAL";
+  }
+
+  shadow.querySelector(".close").addEventListener("click", closePanel);
+  launcher.addEventListener("click", () => {
+    renderFull({ result: latest });
+    openPanel();
   });
+  panel.querySelector(".handle").addEventListener("pointerdown", event => {
+    if (event.target.closest("button")) return;
+    const rect = host.getBoundingClientRect();
+    drag = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  });
+  panel.querySelector(".handle").addEventListener("pointermove", event => {
+    if (!drag) return;
+    host.style.left = Math.max(8, event.clientX - drag.x) + "px";
+    host.style.top = Math.max(8, event.clientY - drag.y) + "px";
+    host.style.right = "auto";
+    host.style.bottom = "auto";
+  });
+  panel.querySelector(".handle").addEventListener("pointerup", () => drag = null);
+  panel.querySelector(".handle").addEventListener("pointercancel", () => drag = null);
+
+  chrome.storage.local.get(["lastAnalysis", "analysisPanelVisible"]).then(data => {
+    if (data.lastAnalysis?.result) {
+      renderFull(data.lastAnalysis);
+      restoreLauncher(data.lastAnalysis);
+    }
+    if (data.analysisPanelVisible === true) openPanel();
+  }).catch(() => {});
+
   chrome.storage.onChanged.addListener((changes, area) => {
-    if(area !== "local") return;
-    if(changes.lastAnalysis?.newValue) { render(changes.lastAnalysis.newValue.result,changes.lastAnalysis.newValue.savedAt); showPanel(); }
-    if(changes.analysisPanelVisible?.newValue === false) hidePanel();
-    if(changes.analysisPanelVisible?.newValue === true) showPanel();
+    if (area !== "local") return;
+    if (changes.lastAnalysis?.newValue?.result) {
+      const saved = changes.lastAnalysis.newValue;
+      renderFull(saved);
+      if (saved.jobId && saved.jobId === latestJobId) return;
+      latestJobId = saved.jobId || null;
+      if (!panel.hidden) return;
+      showNotification(saved);
+    }
+    if (changes.analysisPanelVisible?.newValue === false) {
+      panel.hidden = true;
+      launcher.hidden = false;
+    }
+    if (changes.analysisPanelVisible?.newValue === true) {
+      renderFull({ result: latest });
+      panel.hidden = false;
+      toast.hidden = true;
+      launcher.hidden = true;
+    }
   });
+
   chrome.runtime.onMessage.addListener(message => {
-    if(message?.type === "SHOW_ANALYSIS" && message.result) { render(message.result,new Date().toISOString()); showPanel(); }
-    if(message?.type === "TOGGLE_ANALYSIS_PANEL") showPanel();
+    if (message?.type === "ANALYSIS_COMPLETE" && message.analysis?.result) {
+      const saved = message.analysis;
+      if (saved.jobId && saved.jobId === latestJobId) return;
+      latestJobId = saved.jobId || null;
+      renderFull(saved);
+      if (panel.hidden) showNotification(saved);
+    }
+    if (message?.type === "OPEN_ANALYSIS_PANEL") {
+      renderFull({ result: latest });
+      openPanel();
+    }
   });
 })();
