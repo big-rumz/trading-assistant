@@ -1,0 +1,1 @@
+alter function public.complete_analysis_job(uuid,jsonb) set search_path = pg_catalog, public;
