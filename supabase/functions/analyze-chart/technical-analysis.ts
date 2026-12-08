@@ -10,6 +10,7 @@ export type MarketData = {
   entryTimestamp?: number | null;
   expiryTimestamp?: number | null;
   symbol?: string | null;
+  capturedAt?: number | null;
 };
 type Pattern = { name: string; direction: "BULLISH" | "BEARISH" | "NEUTRAL"; strength: number };
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
