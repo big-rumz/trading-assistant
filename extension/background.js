@@ -28,9 +28,9 @@ async function workerRequest(path, options={}) {
 }
 async function finishJob(jobId, job, tabId) {
   if(job?.status==="COMPLETED"&&job.result){
-    const saved={jobId,result:job.result,savedAt:new Date().toISOString()};
+    const saved={jobId,result:job.result,savedAt:job.completedAt||new Date().toISOString()};
     await chrome.storage.local.set({lastAnalysis:saved});
-    if(tabId) chrome.tabs.sendMessage(tabId,{type:"SHOW_ANALYSIS",result:job.result}).catch(()=>{});
+    if(tabId) chrome.tabs.sendMessage(tabId,{type:"ANALYSIS_COMPLETE",analysis:saved}).catch(()=>{});
   }
   if(["COMPLETED","FAILED","CANCELLED"].includes(job?.status)){
     await chrome.alarms.clear(ALARM_PREFIX+jobId);
@@ -87,14 +87,9 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
       const job=await workerRequest("/api/jobs/"+encodeURIComponent(id)+"/cancel",{method:"POST",body:"{}"});
       sendResponse({ok:true,job}); return;
     }
-    if(message.type==="SHOW_ANALYSIS"){
-      const tabs=await chrome.tabs.query({active:true,currentWindow:true});
-      if(tabs[0]?.id)chrome.tabs.sendMessage(tabs[0].id,{type:"SHOW_ANALYSIS",result:message.result}).catch(()=>{});
-      sendResponse({ok:true}); return;
-    }
     if(message.type==="OPEN_ANALYSIS_PANEL"){
       const tabs=await chrome.tabs.query({active:true,currentWindow:true});
-      if(tabs[0]?.id)chrome.tabs.sendMessage(tabs[0].id,{type:"TOGGLE_ANALYSIS_PANEL"}).catch(()=>{});
+      if(tabs[0]?.id)chrome.tabs.sendMessage(tabs[0].id,{type:"OPEN_ANALYSIS_PANEL"}).catch(()=>{});
       sendResponse({ok:true}); return;
     }
     sendResponse({ok:false,error:"Unknown extension message."});
