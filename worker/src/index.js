@@ -110,7 +110,7 @@ export default {
           !["S5", "S15", "S30", "M1", "M3", "M5", "M15"].includes(settings.timeframe) ||
           !["30s", "1m", "2m", "3m", "5m"].includes(settings.expiryTime) ||
           !["CONSERVATIVE", "BALANCED", "AGGRESSIVE"].includes(settings.sensitivity) ||
-          !["cloudflare-qwen", "cloudflare-gemma", "groq-qwen", "gemini-35-flash-lite", "gemini-31-flash-lite"].includes(settings.aiModel || "cloudflare-qwen") ||
+          !["cloudflare-qwen", "cloudflare-gemma", "groq-qwen", "gemini-25-flash-lite", "gemini-31-flash-lite"].includes(settings.aiModel || "cloudflare-qwen") ||
           !Number.isFinite(Number(settings.minPayout)) || Number(settings.minPayout) < 0 || Number(settings.minPayout) > 100) {
           return json({ error: "Invalid screenshot or analysis settings." }, 400);
         }
