@@ -398,7 +398,7 @@
     return null;
   }
   function candleTimestamp(element) {
-    const raw = element.getAttribute("data-time") || element.getAttribute("data-timestamp") || element.getAttribute("data-time-ms");
+    const raw = element.getAttribute("data-price-timestamp") || element.getAttribute("data-time") || element.getAttribute("data-timestamp") || element.getAttribute("data-time-ms");
     if (!raw) return null;
     const numeric = Number(raw);
     if (Number.isFinite(numeric)) return numeric < 100000000000 ? numeric * 1000 : numeric;
@@ -430,7 +430,9 @@
     }
     candles.sort((a,b)=>a.timestamp-b.timestamp);
     const priceElement = document.querySelector("[data-current-price]");
-    const entryPrice = priceElement ? numericAttribute(priceElement, ["data-current-price"]) : null;
+    const observedPriceTime = priceElement ? candleTimestamp(priceElement) : null;
+    const priceIsFresh = observedPriceTime !== null && Date.now() - observedPriceTime >= 0 && Date.now() - observedPriceTime <= 5000;
+    const entryPrice = priceElement && priceIsFresh ? numericAttribute(priceElement, ["data-current-price"]) : null;
     const currentElement = document.querySelector('[data-current-candle="true"][data-open][data-high][data-low][data-close]');
     let developingCandle = null;
     if (currentElement) {
@@ -450,7 +452,7 @@
         candles: candles.slice(-300),
         developingCandle,
         entryPrice,
-        entryTimestamp: Date.now(),
+        entryTimestamp: entryPrice !== null ? observedPriceTime : null,
         symbol: document.querySelector("[data-asset-name]")?.getAttribute("data-asset-name") || null
       },
       diagnostic: "Read-only platform DOM candle adapter returned " + candles.length + " completed candles."
