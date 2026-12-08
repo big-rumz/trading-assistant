@@ -1,6 +1,8 @@
 importScripts("config.js");
 const cfg = globalThis.TRADING_ASSISTANT_CONFIG || {};
 const ALARM_PREFIX = "trading-assistant-analysis-";
+const SIGNAL_EXPIRY_ALARM = "trading-assistant-signal-expiry";
+const SIGNAL_RETENTION_MS = 24 * 60 * 60 * 1000;
 async function currentSession() {
   const stored = await chrome.storage.local.get(["session"]);
   let session = stored.session;
@@ -56,6 +58,7 @@ async function finishJob(jobId, job, tabId) {
     if(stored.lastAnalysis?.jobId!==jobId){
       const saved={jobId,result:job.result,savedAt:job.completedAt||new Date().toISOString(),tabId:tabId||null};
       await chrome.storage.local.set({lastAnalysis:saved,pendingSignalNotification:{jobId,tabId:tabId||null}});
+      await chrome.alarms.create(SIGNAL_EXPIRY_ALARM,{delayInMinutes:24*60});
       if(tabId) chrome.tabs.sendMessage(tabId,{type:"ANALYSIS_COMPLETE",analysis:saved}).catch(()=>{});
     }
   }
@@ -73,17 +76,40 @@ async function pollInBackground(jobId) {
   if(!["COMPLETED","FAILED","CANCELLED"].includes(job.status)) await chrome.alarms.create(ALARM_PREFIX+jobId,{delayInMinutes:0.5,periodInMinutes:0.5});
 }
 chrome.alarms.onAlarm.addListener(alarm=>{
+  if(alarm.name===SIGNAL_EXPIRY_ALARM){
+    chrome.storage.local.get(["lastAnalysis"]).then(async stored=>{
+      const savedAt=Date.parse(stored.lastAnalysis?.savedAt||"");
+      if(!Number.isFinite(savedAt)||Date.now()-savedAt>=SIGNAL_RETENTION_MS){
+        await chrome.storage.local.remove(["lastAnalysis","pendingSignalNotification"]);
+      } else {
+        await chrome.alarms.create(SIGNAL_EXPIRY_ALARM,{delayInMinutes:Math.max(0.1,(SIGNAL_RETENTION_MS-(Date.now()-savedAt))/60000)});
+      }
+    }).catch(error=>console.warn("Signal expiry check failed:",error.message));
+    return;
+  }
   if(!alarm.name.startsWith(ALARM_PREFIX))return;
   const id=alarm.name.slice(ALARM_PREFIX.length);
   pollInBackground(id).catch(error=>console.warn("Background analysis check failed:",error.message));
 });
+async function restoreSignalExpiry() {
+  const stored=await chrome.storage.local.get(["lastAnalysis"]);
+  const savedAt=Date.parse(stored.lastAnalysis?.savedAt||"");
+  if(!Number.isFinite(savedAt)||Date.now()-savedAt>=SIGNAL_RETENTION_MS){
+    if(stored.lastAnalysis) await chrome.storage.local.remove(["lastAnalysis","pendingSignalNotification"]);
+    await chrome.alarms.clear(SIGNAL_EXPIRY_ALARM);
+    return;
+  }
+  await chrome.alarms.create(SIGNAL_EXPIRY_ALARM,{delayInMinutes:Math.max(0.1,(SIGNAL_RETENTION_MS-(Date.now()-savedAt))/60000)});
+}
 chrome.runtime.onStartup.addListener(async()=>{
   const stored=await chrome.storage.local.get(["activeJobId"]);
   if(stored.activeJobId) await chrome.alarms.create(ALARM_PREFIX+stored.activeJobId,{delayInMinutes:0.1,periodInMinutes:0.5});
+  await restoreSignalExpiry();
 });
 chrome.runtime.onInstalled.addListener(async()=>{
   const stored=await chrome.storage.local.get(["activeJobId"]);
   if(stored.activeJobId) await chrome.alarms.create(ALARM_PREFIX+stored.activeJobId,{delayInMinutes:0.1,periodInMinutes:0.5});
+  await restoreSignalExpiry();
 });
 chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
   if(!message?.type)return false;
