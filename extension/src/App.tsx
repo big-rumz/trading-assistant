@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ReactNode, FormEvent } from "react";
 import { Activity, ArrowUpRight, Camera, Check, ChevronDown, CircleAlert, Eye, EyeOff, KeyRound, LoaderCircle, LogOut, Mail, RotateCcw, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Progress, Separator } from "./components/ui";
 
@@ -212,7 +213,7 @@ export default function App() {
   </main>;
 }
 function Brand() { return <div className="brand"><span className="brand-mark">TA</span><span><strong>TRADE<span>ASSIST</span></strong><small>CHART INTELLIGENCE</small></span></div>; }
-function Field({label,children}:{label:string;children:React.ReactNode}) { return <div className="field"><Label>{label}</Label>{children}</div>; }
+function Field({label,children}:{label:string;children:ReactNode}) { return <div className="field"><Label>{label}</Label>{children}</div>; }
 function Metric({label,value}:{label:string;value:string}) { return <div className="metric"><small>{label}</small><strong>{value}</strong></div>; }
 function Notice({error,status}:{error:string;status:string}) { return <div className="notice-area">{error && <div className="notice error"><CircleAlert size={14}/>{error}</div>}{status && <div className="notice"><Check size={14}/>{status}</div>}</div>; }
 function Footnote() { return <p className="footnote"><ShieldCheck size={13}/> Decision support only. No trades are placed automatically.</p>; }
