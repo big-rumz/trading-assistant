@@ -208,10 +208,17 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
       const stored=await chrome.storage.local.get(["session"]);
       const userId=stored.session?.user?.id;
       if(!userId||userId!==record.user_id)throw new Error("You can only submit feedback for your own signal.");
-      const inserted=await supabaseRequest("/rest/v1/performance_signal_outcomes",{
-        method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},
-        body:JSON.stringify({record_id:record.id,user_id:userId,outcome,source:"self_reported"})
-      });
+      let inserted;
+      try {
+        inserted=await supabaseRequest("/rest/v1/performance_signal_outcomes",{
+          method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},
+          body:JSON.stringify({record_id:record.id,user_id:userId,outcome,source:"self_reported"})
+        });
+      } catch (error) {
+        const existing=await supabaseRequest(outcomePath);
+        if(existing?.[0]){sendResponse({ok:true,outcome:existing[0],alreadyRecorded:true});return;}
+        throw error;
+      }
       sendResponse({ok:true,outcome:inserted?.[0]||{outcome,source:"self_reported"}}); return;
     }
     if(message.type==="OPEN_ANALYSIS_PANEL"){
