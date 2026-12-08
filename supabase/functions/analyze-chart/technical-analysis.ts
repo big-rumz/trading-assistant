@@ -174,12 +174,13 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   const lateCandle=developingAge!==null&&developingAge>barSeconds*.8;
   if(lateCandle)flags.push("LATE_CANDLE_ENTRY_WINDOW");
   if(expiry<barSeconds*.5)flags.push("EXPIRY_SHORTER_THAN_CHART_CONTEXT");
-  if(!finite(input.entryPrice))flags.push("PLATFORM_ENTRY_QUOTE_UNAVAILABLE");
-  const entryDisplacementAtr=finite(input.entryPrice)&&atrValue?Math.abs(input.entryPrice-last.close)/atrValue:null;
+  const entryPrice=finite(input.entryPrice)?input.entryPrice:null;
+  if(entryPrice===null)flags.push("PLATFORM_ENTRY_QUOTE_UNAVAILABLE");
+  const entryDisplacementAtr=entryPrice!==null&&atrValue?Math.abs(entryPrice-last.close)/atrValue:null;
   if(entryDisplacementAtr!==null&&entryDisplacementAtr>.75)flags.push("ENTRY_PRICE_DISPLACED_FROM_LAST_COMPLETED_CANDLE");
   const expectedMoveRange=atrValue?atrValue*Math.sqrt(expiry/barSeconds):null;
   const opposingType=winner==="BULLISH"?"resistance":winner==="BEARISH"?"support":null;
-  const opposingLevel=opposingType&&finite(input.entryPrice)?levels.find(l=>l.type===opposingType&&Math.abs(l.price-input.entryPrice)<=(expectedMoveRange||0)*.35):null;
+  const opposingLevel=opposingType&&entryPrice!==null?levels.find(l=>l.type===opposingType&&Math.abs(l.price-entryPrice)<=(expectedMoveRange||0)*.35):null;
   if(opposingLevel)flags.push("OPPOSING_REACTION_ZONE_CLOSE_TO_ENTRY");
   const enoughEvidence=margin>=2&&total>=4&&winner!=="NEUTRAL";
   const dataUsable=input.source==="platform"||(input.source==="visual"&&confidence>=.85);
