@@ -315,6 +315,15 @@
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
+    if (changes.lastAnalysis && !changes.lastAnalysis.newValue) {
+      latest = null;
+      latestJobId = null;
+      toast.hidden = true;
+      panel.hidden = true;
+      launcher.hidden = false;
+      launcher.textContent = "✦ TRADE ASSIST";
+      body.textContent = "No recent completed analysis. Capture a chart to begin.";
+    }
     if (changes.analysisPanelVisible?.newValue === false) {
       panel.hidden = true;
       launcher.hidden = false;
