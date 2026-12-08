@@ -145,12 +145,13 @@
       const summary = document.createElement("summary"); summary.textContent = "TECHNICAL READOUT";
       const copy = document.createElement("div"); copy.className = "technical-copy";
       const structure = document.createElement("p"); structure.textContent = "Structure: " + (technical.marketStructure?.trend || "unavailable") + " · " + (technical.marketStructure?.bos ? "BOS " + technical.marketStructure.bos : "no confirmed BOS");
-      const candle = document.createElement("p"); candle.textContent = "Candles: " + (technical.candleCount || 0) + " · Source: " + (technical.source || "unavailable");
+      const candle = document.createElement("p"); candle.textContent = "Candles: " + (technical.candleCount || 0) + " · Source: " + (technical.source === "visual" ? "visual OHLC estimate" : technical.source === "platform" ? "platform OHLC" : "unavailable") + (technical.source === "visual" ? " · model-rated " + Math.round((technical.sourceConfidence || 0) * 100) + "%" : "");
       const patterns = document.createElement("p"); patterns.textContent = "Patterns: " + ((technical.patterns || []).map(p => p.name).join(", ") || "none confirmed");
+      const higher = document.createElement("p"); higher.textContent = "Higher timeframe: " + (technical.higherTimeframeContext?.trend || "unavailable") + " · " + (technical.higherTimeframeContext?.aligned === true ? "aligned" : technical.higherTimeframeContext?.aligned === false ? "conflicting" : "not confirmed");
       const momentum = document.createElement("p"); momentum.textContent = "RSI: " + (technical.momentum?.rsi ?? "—") + " · ATR: " + (technical.volatility?.atr ?? "—");
       const smc = document.createElement("p"); smc.textContent = "FVGs: " + ((technical.smc?.fairValueGaps || []).length) + " · Order block: " + (technical.smc?.orderBlockCandidate ? "candidate detected" : "none confirmed");
       const risks = document.createElement("p"); risks.textContent = "Risk checks: " + ((technical.riskFlags || []).join(", ") || "none");
-      copy.append(structure, candle, patterns, momentum, smc, risks); details.append(summary, copy); body.append(details);
+      copy.append(structure, candle, patterns, higher, momentum, smc, risks); details.append(summary, copy); body.append(details);
     }
     if (saved?.jobId) latestJobId = saved.jobId;
     renderOutcomeFeedback(saved, result);
