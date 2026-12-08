@@ -4,7 +4,7 @@ const MODELS: Record<string, { provider: string; model: string; label: string }>
   "cloudflare-qwen": { provider: "cloudflare", model: "@cf/qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Cloudflare)" },
   "cloudflare-gemma": { provider: "cloudflare", model: "@cf/google/gemma-4-26b-a4b-it", label: "Gemma 4 26B (Cloudflare)" },
   "groq-qwen": { provider: "groq", model: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Groq)" },
-  "gemini-35-flash-lite": { provider: "gemini", model: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },
+  "gemini-25-flash-lite": { provider: "gemini", model: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite" },
   "gemini-31-flash-lite": { provider: "gemini", model: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite" }
 };
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
