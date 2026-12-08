@@ -114,12 +114,12 @@ function marketStructure(c:Candle[], volatility:number) {
 export function analyzeTechnicalData(input: MarketData, settings:{timeframe:string;expiryTime:string}) {
   const candles=Array.isArray(input?.candles)?input.candles:[];
   const flags:string[]=[];
-  if(candles.length<30)return {status:"INSUFFICIENT_DATA",usable:false,reason:"At least 30 completed candles are required for deterministic technical validation.",riskFlags:["INSUFFICIENT_OHLC_HISTORY"]};
+  if(candles.length<30)return {status:"INSUFFICIENT_DATA",usable:false,decision:"WAIT",expiry:null,reason:"At least 30 completed candles are required for deterministic technical validation.",riskFlags:["INSUFFICIENT_OHLC_HISTORY"]};
   const clean=candles.slice(-300);
   for(let i=0;i<clean.length;i++){
     const x=clean[i];
     if(![x.timestamp,x.open,x.high,x.low,x.close].every(finite)||x.high<x.low||x.high<Math.max(x.open,x.close)||x.low>Math.min(x.open,x.close)||(i>0&&x.timestamp<=clean[i-1].timestamp))
-      return {status:"INVALID_DATA",usable:false,reason:"OHLC values failed integrity validation.",riskFlags:["INVALID_OHLC_SEQUENCE"]};
+      return {status:"INVALID_DATA",usable:false,decision:"WAIT",expiry:null,reason:"OHLC values failed integrity validation.",riskFlags:["INVALID_OHLC_SEQUENCE"]};
   }
   const confidence=clamp(Number(input.sourceConfidence)||0,0,1);
   if(input.source==="visual"&&confidence<.75)flags.push("LOW_VISUAL_EXTRACTION_CONFIDENCE");
