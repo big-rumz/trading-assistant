@@ -267,7 +267,9 @@ Deno.serve(async (req: Request) => {
       (detectedPayout !== null && (!Number.isFinite(detectedPayout) || detectedPayout < 0 || detectedPayout > 100)) ||
       !reason) return reply({ error: "Model returned invalid signal fields. No signal generated." }, 502);
 
-  const visualEntryPrice = typeof parsed.visualEntryPrice === "number" && Number.isFinite(parsed.visualEntryPrice) ? parsed.visualEntryPrice : null;
+  const modelVisualEntryPrice = typeof parsed.visualEntryPrice === "number" && Number.isFinite(parsed.visualEntryPrice) ? parsed.visualEntryPrice : null;
+  const visualEntryPrice = typeof marketData?.entryPrice === "number" && Number.isFinite(marketData.entryPrice) ? marketData.entryPrice : modelVisualEntryPrice;
+  const visualEntryPriceSource = typeof marketData?.entryPrice === "number" && Number.isFinite(marketData.entryPrice) ? (marketData.entryPriceSource || "platform_quote") : (modelVisualEntryPrice !== null ? "visual_quote_estimate" : null);
   const capturedAtValue = Number(marketData?.capturedAt);
   const capturedAt = Number.isFinite(capturedAtValue) && capturedAtValue > 0 ? capturedAtValue : Date.now();
   if (marketData?.source === "platform" && technicalAnalysis.status === "ANALYZED" &&
@@ -301,7 +303,7 @@ Deno.serve(async (req: Request) => {
       }
     }
     if (visualCandles.length >= 30) {
-      const visualData: MarketData = { source: "visual", sourceConfidence: Number.isFinite(visualConfidence) ? visualConfidence : 0, candles: visualCandles, developingCandle, entryPrice: visualEntryPrice, entryPriceSource: visualEntryPrice !== null ? "visual_quote_estimate" : null, entryTimestamp: visualEntryPrice !== null ? capturedAt : null, capturedAt, symbol: typeof marketData?.symbol === "string" ? marketData.symbol : null };
+      const visualData: MarketData = { source: "visual", sourceConfidence: Number.isFinite(visualConfidence) ? visualConfidence : 0, candles: visualCandles, developingCandle, entryPrice: visualEntryPrice, entryPriceSource: visualEntryPriceSource, entryTimestamp: visualEntryPrice !== null ? (typeof marketData?.entryTimestamp === "number" && Number.isFinite(marketData.entryTimestamp) ? marketData.entryTimestamp : capturedAt) : null, capturedAt, symbol: typeof marketData?.symbol === "string" ? marketData.symbol : null };
       technicalAnalysis = analyzeTechnicalData(visualData, { timeframe: String(timeframe), expiryTime: String(expiry) });
     }
   }
