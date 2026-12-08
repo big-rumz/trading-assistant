@@ -91,6 +91,35 @@ async function saveAnalysis(env, job, result) {
   return await readJson(response);
 }
 
+async function getHistoricalEvidence(env, job) {
+  const settings = job.settings || {};
+  const query = "/rest/v1/performance_signal_records?user_id=eq." + encodeURIComponent(job.user_id) +
+    "&market_type=eq." + encodeURIComponent(settings.marketType || "REAL") +
+    "&timeframe=eq." + encodeURIComponent(settings.timeframe || "M1") +
+    "&select=decision,performance_signal_outcomes(outcome,source)&order=created_at.desc&limit=250";
+  const response = await fetch(supabaseUrl(env, query), { headers: adminHeaders(env), signal: AbortSignal.timeout(10000) });
+  const rows = await readJson(response);
+  const summary = { scope: "personal", marketType: settings.marketType || "REAL", timeframe: settings.timeframe || "M1", minimumSampleForRate: 30, directions: {} };
+  for (const decision of ["CALL", "PUT"]) {
+    const counts = { selfReported: { successful: 0, unsuccessful: 0 }, verified: { successful: 0, unsuccessful: 0 } };
+    for (const row of rows) {
+      if (row.decision !== decision) continue;
+      for (const outcome of row.performance_signal_outcomes || []) {
+        if (!["successful", "unsuccessful"].includes(outcome.outcome)) continue;
+        const bucket = outcome.source === "verified" ? counts.verified : counts.selfReported;
+        bucket[outcome.outcome]++;
+      }
+    }
+    const selfN = counts.selfReported.successful + counts.selfReported.unsuccessful;
+    const verifiedN = counts.verified.successful + counts.verified.unsuccessful;
+    summary.directions[decision] = {
+      selfReported: { sampleCount: selfN, successful: counts.selfReported.successful, unsuccessful: counts.selfReported.unsuccessful, historicalRate: selfN >= 30 ? Number((counts.selfReported.successful / selfN * 100).toFixed(1)) : null },
+      verified: { sampleCount: verifiedN, successful: counts.verified.successful, unsuccessful: counts.verified.unsuccessful, historicalRate: verifiedN >= 30 ? Number((counts.verified.successful / verifiedN * 100).toFixed(1)) : null }
+    };
+  }
+  summary.note = "Personal historical outcomes only. Not-traded records are excluded. Rates are withheld below 30 resolved outcomes and are not probabilities of the next contract.";
+  return summary;
+}
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -239,7 +268,7 @@ export class AnalysisWorkflow extends WorkflowEntrypoint {
         const response = await fetch(env.SUPABASE_URL + "/functions/v1/analyze-chart", {
           method: "POST",
           headers: { "Content-Type": "application/json", "apikey": env.SUPABASE_SERVICE_ROLE_KEY, "x-analysis-worker-secret": env.ANALYSIS_WORKER_SECRET },
-          body: JSON.stringify({ imageBase64, settings: current.settings }),
+          body: JSON.stringify({ imageBase64, settings: current.settings, historicalEvidence: await getHistoricalEvidence(env, current) }),
           signal: AbortSignal.timeout(55000)
         });
         const data = await response.json().catch(() => ({}));
