@@ -421,6 +421,12 @@
     return Number.isFinite(parsed) ? parsed : null;
   }
   function extractPlatformMarketData() {
+    const priceElement = document.querySelector("[data-current-price]");
+    const observedPriceTime = priceElement ? candleTimestamp(priceElement) : null;
+    const priceIsFresh = observedPriceTime !== null && Date.now() - observedPriceTime >= 0 && Date.now() - observedPriceTime <= 5000;
+    const entryPrice = priceElement && priceIsFresh ? numericAttribute(priceElement, ["data-current-price"]) : null;
+    const symbol = document.querySelector("[data-asset-name]")?.getAttribute("data-asset-name") || null;
+    const visualFallback = { source: "visual", sourceConfidence: 0, candles: [], developingCandle: null, entryPrice, entryPriceSource: entryPrice !== null ? "platform_quote" : null, entryTimestamp: entryPrice !== null ? observedPriceTime : null, symbol };
     const selectors = [
       '[data-candle-closed="true"][data-open][data-high][data-low][data-close]',
       '[data-completed="true"][data-o][data-h][data-l][data-c]'
@@ -431,7 +437,7 @@
       if (found.length >= 30) { elements = found; break; }
     }
     if (elements.length < 30) {
-      return { marketData: null, diagnostic: "The active chart did not expose 30 explicitly completed OHLC candles through its DOM. No candle values were guessed." };
+      return { marketData: visualFallback, diagnostic: "The active chart did not expose 30 explicitly completed OHLC candles through its DOM. The selected model may attempt a visual OHLC fallback; no candle values were guessed." };
     }
     const candles = elements.map(element => ({
       timestamp: candleTimestamp(element),
@@ -441,39 +447,20 @@
       close: numericAttribute(element, ["data-close", "data-c"])
     })).filter(c => c.timestamp !== null && [c.open,c.high,c.low,c.close].every(Number.isFinite));
     if (candles.length < 30) {
-      return { marketData: null, diagnostic: "The chart exposed candle elements, but fewer than 30 contained complete timestamped OHLC values." };
+      return { marketData: visualFallback, diagnostic: "The chart exposed candle elements, but fewer than 30 contained complete timestamped OHLC values. Visual fallback may be attempted." };
     }
     candles.sort((a,b)=>a.timestamp-b.timestamp);
-    const priceElement = document.querySelector("[data-current-price]");
-    const observedPriceTime = priceElement ? candleTimestamp(priceElement) : null;
-    const priceIsFresh = observedPriceTime !== null && Date.now() - observedPriceTime >= 0 && Date.now() - observedPriceTime <= 5000;
-    const entryPrice = priceElement && priceIsFresh ? numericAttribute(priceElement, ["data-current-price"]) : null;
     const currentElement = document.querySelector('[data-current-candle="true"][data-open][data-high][data-low][data-close]');
     let developingCandle = null;
     if (currentElement) {
-      const candidate = {
-        timestamp: candleTimestamp(currentElement),
-        open: numericAttribute(currentElement, ["data-open"]),
-        high: numericAttribute(currentElement, ["data-high"]),
-        low: numericAttribute(currentElement, ["data-low"]),
-        close: numericAttribute(currentElement, ["data-close"])
-      };
+      const candidate = { timestamp: candleTimestamp(currentElement), open: numericAttribute(currentElement, ["data-open"]), high: numericAttribute(currentElement, ["data-high"]), low: numericAttribute(currentElement, ["data-low"]), close: numericAttribute(currentElement, ["data-close"]) };
       if (candidate.timestamp !== null && [candidate.open,candidate.high,candidate.low,candidate.close].every(Number.isFinite)) developingCandle = candidate;
     }
     return {
-      marketData: {
-        source: "platform",
-        sourceConfidence: 1,
-        candles: candles.slice(-300),
-        developingCandle,
-        entryPrice,
-        entryTimestamp: entryPrice !== null ? observedPriceTime : null,
-        symbol: document.querySelector("[data-asset-name]")?.getAttribute("data-asset-name") || null
-      },
+      marketData: { source: "platform", sourceConfidence: 1, candles: candles.slice(-300), developingCandle, entryPrice, entryPriceSource: entryPrice !== null ? "platform_quote" : null, entryTimestamp: entryPrice !== null ? observedPriceTime : null, symbol },
       diagnostic: "Read-only platform DOM candle adapter returned " + candles.length + " completed candles."
     };
   }
-
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type !== "EXTRACT_MARKET_DATA") return false;
     try { sendResponse({ ok: true, ...extractPlatformMarketData() }); }
