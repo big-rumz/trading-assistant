@@ -5,7 +5,7 @@ import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, 
 
 type Decision = "CALL" | "PUT" | "WAIT";
 type Session = { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email?: string } };
-type Analysis = { decision: Decision; confidence: number; reason: string; marketType?: string; recommendedExpiry?: string; payoutGate?: string; modelLabel?: string; model?: string };
+type Analysis = { decision: Decision; confidence: number; reason: string; marketType?: string; recommendedExpiry?: string; payoutGate?: string; modelLabel?: string; model?: string; expiryTimestamp?: string; technicalAnalysis?: any; riskFlags?: string[] };
 type Job = { jobId: string; status: string; stage?: string; progress?: number; result?: Analysis; error?: string };
 type Settings = { marketType: string; timeframe: string; expiryTime: string; minPayout: number; sensitivity: string; aiModel: string; activeIndicators: string[] };
 const cfg = (globalThis as typeof globalThis & { TRADING_ASSISTANT_CONFIG?: { SUPABASE_URL: string; SUPABASE_PUBLISHABLE_KEY: string; WORKER_API_URL: string } }).TRADING_ASSISTANT_CONFIG;
@@ -47,6 +47,10 @@ export default function App() {
   const [marketDataDiagnostic, setMarketDataDiagnostic] = useState("");
   const [job, setJob] = useState<Job | null>(null);
   const [result, setResult] = useState<Analysis | null>(null);
+  const [resultJobId, setResultJobId] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<string | null>(null);
+  const [outcomeReady, setOutcomeReady] = useState(false);
+  const [outcomeBusy, setOutcomeBusy] = useState(false);
   const [status, setStatus] = useState("Open a Pocket Option chart, capture the visible chart and review the AI interpretation.");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,7 +72,7 @@ export default function App() {
     }
     if (stored.lastAnalysis?.result) {
       const age = Date.now() - Date.parse(stored.lastAnalysis.savedAt || "");
-      if (Number.isFinite(age) && age < 86400000) setResult(stored.lastAnalysis.result as Analysis);
+      if (Number.isFinite(age) && age < 86400000) { setResult(stored.lastAnalysis.result as Analysis); setResultJobId(stored.lastAnalysis.jobId || null); }
       else await chrome.storage.local.remove(["lastAnalysis", "pendingSignalNotification"]);
     }
     if (stored.activeJobId) {
@@ -85,7 +89,7 @@ export default function App() {
     if (!next) return null;
     setJob(next);
     if (next.status === "COMPLETED" && next.result) {
-      setResult(next.result);
+      setResult(next.result); setResultJobId(id); setOutcome(null); setOutcomeReady(false);
       setStatus("Analysis complete. Your compact signal notification is available on the chart.");
       await chrome.storage.local.remove("activeJobId");
     } else if (next.status === "FAILED") {
