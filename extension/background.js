@@ -117,7 +117,9 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
     if(message.type==="CAPTURE_CHART"){
       const tabs=await chrome.tabs.query({active:true,currentWindow:true}); const tab=tabs[0];
       if(!tab?.id||!tab.windowId)throw new Error("No active chart tab found.");
-      const screenshot=await chrome.tabs.captureVisibleTab(tab.windowId,{format:"jpeg",quality:82}); sendResponse({ok:true,screenshot,tabId:tab.id}); return;
+      const extraction=await chrome.tabs.sendMessage(tab.id,{type:"EXTRACT_MARKET_DATA"}).catch(()=>null);
+      const screenshot=await chrome.tabs.captureVisibleTab(tab.windowId,{format:"jpeg",quality:82});
+      sendResponse({ok:true,screenshot,tabId:tab.id,marketData:extraction?.marketData||null,marketDataDiagnostic:extraction?.diagnostic||"The chart did not expose structured candle data."}); return;
     }
     if(message.type==="START_ANALYSIS_JOB"){
       const existing=await chrome.storage.local.get(["activeJobId","activeJobTabId"]);
