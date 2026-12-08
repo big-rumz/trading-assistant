@@ -149,9 +149,11 @@
       const patterns = document.createElement("p"); patterns.textContent = "Patterns: " + ((technical.patterns || []).map(p => p.name).join(", ") || "none confirmed");
       const higher = document.createElement("p"); higher.textContent = "Higher timeframe: " + (technical.higherTimeframeContext?.trend || "unavailable") + " · " + (technical.higherTimeframeContext?.aligned === true ? "aligned" : technical.higherTimeframeContext?.aligned === false ? "conflicting" : "not confirmed");
       const momentum = document.createElement("p"); momentum.textContent = "RSI: " + (technical.momentum?.rsi ?? "—") + " · ATR: " + (technical.volatility?.atr ?? "—");
+      const expiry = document.createElement("p"); expiry.textContent = "Expiry: " + (technical.expiry?.expiryTime || "—") + " · " + (technical.expiry?.lateCandle ? "late candle" : "timing not flagged") + " · entry displacement " + (technical.expiry?.entryDisplacementAtr == null ? "—" : technical.expiry.entryDisplacementAtr.toFixed(2) + " ATR");
       const smc = document.createElement("p"); smc.textContent = "FVGs: " + ((technical.smc?.fairValueGaps || []).length) + " · Order block: " + (technical.smc?.orderBlockCandidate ? "candidate detected" : "none confirmed");
+      const levels = document.createElement("p"); levels.textContent = "Reaction zones: " + ((technical.supportResistance || []).slice(0,3).map(l=>l.type + " " + l.price).join(" · ") || "unavailable");
       const risks = document.createElement("p"); risks.textContent = "Risk checks: " + ((technical.riskFlags || []).join(", ") || "none");
-      copy.append(structure, candle, patterns, higher, momentum, smc, risks); details.append(summary, copy); body.append(details);
+      copy.append(structure, candle, patterns, higher, momentum, levels, expiry, smc, risks); details.append(summary, copy); body.append(details);
     }
     if (saved?.jobId) latestJobId = saved.jobId;
     renderOutcomeFeedback(saved, result);
