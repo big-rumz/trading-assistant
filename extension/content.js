@@ -169,7 +169,8 @@
   let outcomeUnlockTimer = null;
   async function renderOutcomeFeedback(saved, result) {
     const decision = safeDecision(result);
-    if (!saved?.jobId || !["CALL","PUT"].includes(decision)) return;
+    const jobId = saved?.jobId || latestJobId;
+    if (!jobId || !["CALL","PUT"].includes(decision)) return;
     const expiryRaw = result.expiryTimestamp || result.technicalAnalysis?.expiry?.expiryTimestamp;
     const expiryAt = expiryRaw ? Date.parse(expiryRaw) : NaN;
     if (!Number.isFinite(expiryAt)) return;
@@ -181,11 +182,11 @@
       question.textContent = "Outcome feedback unlocks after expiry.";
       const wait = document.createElement("div"); wait.className = "outcome-saved"; wait.textContent = "Please wait until the contract expiry has passed."; actions.append(wait);
       if (outcomeUnlockTimer) clearTimeout(outcomeUnlockTimer);
-      outcomeUnlockTimer = setTimeout(() => { if (!panel.hidden && latestJobId === saved.jobId) renderFull(saved); }, Math.min(expiryAt - Date.now() + 250, 2147480000));
+      outcomeUnlockTimer = setTimeout(() => { if (!panel.hidden && latestJobId === jobId) renderFull({ result, jobId }); }, Math.min(expiryAt - Date.now() + 250, 2147480000));
       return;
     }
     try {
-      const response = await chrome.runtime.sendMessage({type:"GET_SIGNAL_OUTCOME",jobId:saved.jobId});
+      const response = await chrome.runtime.sendMessage({type:"GET_SIGNAL_OUTCOME",jobId});
       if (!response?.ok) throw new Error(response?.error || "Could not load outcome feedback.");
       if (response.outcome) {
         const savedText = document.createElement("div"); savedText.className = "outcome-saved";
@@ -195,7 +196,7 @@
       const submit = async outcome => {
         for (const button of actions.querySelectorAll("button")) button.disabled = true;
         try {
-          const savedOutcome = await chrome.runtime.sendMessage({type:"SUBMIT_SIGNAL_OUTCOME",jobId:saved.jobId,outcome});
+          const savedOutcome = await chrome.runtime.sendMessage({type:"SUBMIT_SIGNAL_OUTCOME",jobId,outcome});
           if (!savedOutcome?.ok) throw new Error(savedOutcome?.error || "Could not save outcome.");
           const labels = {successful:"Successful",unsuccessful:"Unsuccessful",not_traded:"Not traded"};
           actions.replaceChildren(); const confirmation = document.createElement("div"); confirmation.className = "outcome-saved";
