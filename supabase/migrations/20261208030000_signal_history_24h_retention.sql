@@ -1,0 +1,37 @@
+-- Keep signal records available for 24 hours, then permanently remove them.
+-- The existing signal_outcomes foreign key uses ON DELETE CASCADE.
+
+create extension if not exists pg_cron with schema pg_catalog;
+
+alter table public.signals
+  add column if not exists expires_at timestamptz;
+
+update public.signals
+set expires_at = created_at + interval '24 hours'
+where expires_at is null;
+
+alter table public.signals
+  alter column expires_at set default (now() + interval '24 hours'),
+  alter column expires_at set not null;
+
+create index if not exists signals_expires_at_idx
+  on public.signals (expires_at);
+
+do $$
+declare
+  existing_job record;
+begin
+  for existing_job in
+    select jobid from cron.job
+    where jobname = 'purge-expired-trading-signals'
+  loop
+    perform cron.unschedule(existing_job.jobid);
+  end loop;
+end;
+$$;
+
+select cron.schedule(
+  'purge-expired-trading-signals',
+  '*/5 * * * *',
+  $job$delete from public.signals where expires_at <= now();$job$
+);
