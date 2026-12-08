@@ -1,7 +1,7 @@
 -- Keep signal records available for 24 hours, then permanently remove them.
 -- The existing signal_outcomes foreign key uses ON DELETE CASCADE.
 
-create extension if not exists pg_cron with schema pg_catalog;
+-- Requires the Supabase pg_cron extension to be enabled in Database > Extensions.
 
 alter table public.signals
   add column if not exists expires_at timestamptz;
