@@ -125,7 +125,7 @@ Deno.serve(async (req: Request) => {
     ? s.activeIndicators.filter((x): x is string => typeof x === "string").slice(0, 12)
     : [];
   const marketData = record(s.marketData) ? s.marketData as unknown as MarketData : null;
-  const technicalAnalysis = marketData
+  let technicalAnalysis = marketData
     ? analyzeTechnicalData(marketData, { timeframe: String(timeframe), expiryTime: String(expiry) })
     : { status: "UNAVAILABLE", usable: false, decision: "WAIT", reason: "Reliable structured candle data was not supplied.", expiry: null, riskFlags: ["STRUCTURED_CANDLE_DATA_UNAVAILABLE"] };
   const historicalEvidence = record(body.historicalEvidence) ? body.historicalEvidence : { scope: "unavailable", note: "No historical outcomes were supplied." };
@@ -141,11 +141,13 @@ Deno.serve(async (req: Request) => {
     "Requested timeframe: " + timeframe + ". Expiry: " + expiry + ". Minimum payout: " + payout + "%. Sensitivity: " + sensitivity + ". Indicators selected: " + indicators.join(", "),
     "This is fixed-expiry directional analysis, not a spot-Forex hold-until-target trade. Prioritize immediate candle behaviour and whether price can finish on the correct side of the actual contract entry quote at expiry. Higher-timeframe trend and SMC-style structure are context only.",
     "Never treat an unfinished candle as closed. Distinguish observed OHLC from provisional developing-candle values. Treat support/resistance as reaction zones and SMC labels as price-action interpretations, not proof of institutional orders.",
+    "Hybrid candle extraction: if structured platform OHLC is supplied, use it and do not re-estimate it. If platform OHLC is unavailable, attempt visual extraction in THIS SAME RESPONSE only when candle boundaries and the price scale are clearly readable. Return the last 30 COMPLETED candles oldest-to-newest in visualCandles as numeric {open,high,low,close} objects. Return visualEntryPrice only if the live quote is clearly legible. Return visualExtractionConfidence from 0 to 1 based on actual readability. If any essential value is unclear, set visualCandles and/or visualEntryPrice to null. Never invent values.",
+    "If the current unfinished candle is clearly visible, return visualDevelopingCandle as {open,high,low,close} and visualDevelopingCandleAgeSeconds as a number; otherwise return null for both. Do not include unfinished candles in visualCandles.",
     "Deterministic technical evidence (JSON): " + JSON.stringify(technicalAnalysis),
     "Relevant personal historical outcomes (JSON): " + JSON.stringify(historicalEvidence) + ". Treat these only as descriptive historical evidence, never as a guaranteed probability or standalone trade trigger. Exclude not-traded records and do not over-weight small samples.",
     "If deterministic candle data is unavailable, unreliable, insufficient, late for the selected expiry, or the engine returns WAIT, the final decision must be WAIT. If the engine has a directional decision, do not return the opposite direction; return WAIT when AI interpretation conflicts.",
     "If the chart is blurry, cropped, obstructed, lacks enough candle history or is ambiguous, return WAIT.",
-    "Return ONLY JSON with keys: decision (CALL|PUT|WAIT), confidence (0-100), recommendedExpiry (30s|1m|2m|3m|5m), detectedPayout (number or null), reason (string), chartQuality (GOOD|LIMITED|POOR), trend (BULLISH|BEARISH|SIDEWAYS|UNCLEAR), riskFlags (string array).",
+    "Return ONLY JSON with keys: decision (CALL|PUT|WAIT), confidence (0-100), recommendedExpiry (30s|1m|2m|3m|5m), detectedPayout (number or null), reason (string), chartQuality (GOOD|LIMITED|POOR), trend (BULLISH|BEARISH|SIDEWAYS|UNCLEAR), riskFlags (string array), visualCandles (array or null), visualEntryPrice (number or null), visualExtractionConfidence (0-1), visualDevelopingCandle (object or null), visualDevelopingCandleAgeSeconds (number or null).",
     "Confidence measures confidence in visual interpretation/setup quality, NOT probability of winning. Never promise profit. If payout is not clearly legible use null."
   ].join("\n");
 
@@ -158,7 +160,7 @@ Deno.serve(async (req: Request) => {
       const payload: Record<string, unknown> = {
         model: selectedModel.model,
         temperature: 0.1,
-        max_completion_tokens: 1000,
+        max_completion_tokens: 1600,
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: prompt },
@@ -212,7 +214,7 @@ Deno.serve(async (req: Request) => {
             { text: "Analyze this chart screenshot and return the requested JSON." },
             { inlineData: { mimeType, data: base64 } }
           ]}],
-          generationConfig: { temperature: 0.1, maxOutputTokens: 1000, responseMimeType: "application/json" }
+          generationConfig: { temperature: 0.1, maxOutputTokens: 1600, responseMimeType: "application/json" }
         }),
         signal: AbortSignal.timeout(45000)
       });
