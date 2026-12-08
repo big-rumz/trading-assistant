@@ -1,4 +1,4 @@
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { analyzeTechnicalData, type MarketData } from "./technical-analysis.ts";
 
 const MODELS: Record<string, { provider: string; model: string; label: string }> = {
   "cloudflare-qwen": { provider: "cloudflare", model: "@cf/qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Cloudflare)" },
@@ -124,6 +124,11 @@ Deno.serve(async (req: Request) => {
   const indicators = Array.isArray(s.activeIndicators)
     ? s.activeIndicators.filter((x): x is string => typeof x === "string").slice(0, 12)
     : [];
+  const marketData = record(s.marketData) ? s.marketData as unknown as MarketData : null;
+  let technicalAnalysis = marketData
+    ? analyzeTechnicalData(marketData, { timeframe: String(timeframe), expiryTime: String(expiry) })
+    : { status: "UNAVAILABLE", usable: false, decision: "WAIT", reason: "Reliable structured candle data was not supplied.", expiry: null, riskFlags: ["STRUCTURED_CANDLE_DATA_UNAVAILABLE"] };
+  const historicalEvidence = record(body.historicalEvidence) ? body.historicalEvidence : { scope: "unavailable", note: "No historical outcomes were supplied." };
   if (market !== "REAL" && market !== "OTC") return reply({ error: "marketType must be REAL or OTC." }, 400);
   if (typeof timeframe !== "string" || !TIMEFRAMES.has(timeframe)) return reply({ error: "Unsupported timeframe." }, 400);
   if (typeof expiry !== "string" || !EXPIRIES.has(expiry)) return reply({ error: "Unsupported expiryTime." }, 400);
@@ -133,9 +138,16 @@ Deno.serve(async (req: Request) => {
   const prompt = [
     "You are a cautious technical-chart image analyst. Analyze only what is visible; never invent prices, candles, indicators or payout values.",
     "Market mode: " + market + ". Treat REAL and OTC as distinct markets. Do not assume OTC prices correspond to an external exchange.",
-    "Requested timeframe: " + timeframe + ". Expiry: " + expiry + ". Minimum payout: " + payout + "%. Sensitivity: " + sensitivity + ". Indicators selected: " + indicators.join(", "),
+    "Requested timeframe: " + timeframe + ". Fixed contract expiry: " + expiry + ". Keep this expiry exactly; do not substitute another duration. Minimum payout: " + payout + "%. Sensitivity: " + sensitivity + ". Indicators selected: " + indicators.join(", "),
+    "This is fixed-expiry directional analysis, not a spot-Forex hold-until-target trade. Prioritize immediate candle behaviour and whether price can finish on the correct side of the actual contract entry quote at expiry. Higher-timeframe trend and SMC-style structure are context only.",
+    "Never treat an unfinished candle as closed. Distinguish observed OHLC from provisional developing-candle values. Treat support/resistance as reaction zones and SMC labels as price-action interpretations, not proof of institutional orders.",
+    "Hybrid candle extraction: if structured platform OHLC is supplied, use it and do not re-estimate it. If platform OHLC is unavailable, attempt visual extraction in THIS SAME RESPONSE only when candle boundaries and the price scale are clearly readable. Return the last 30 COMPLETED candles oldest-to-newest in visualCandles as numeric {open,high,low,close} objects. Return visualEntryPrice only if the live quote is clearly legible. Return visualExtractionConfidence from 0 to 1 based on actual readability. If any essential value is unclear, set visualCandles and/or visualEntryPrice to null. Never invent values.",
+    "If the current unfinished candle is clearly visible, return visualDevelopingCandle as {open,high,low,close} and visualDevelopingCandleAgeSeconds as a number; otherwise return null for both. Do not include unfinished candles in visualCandles.",
+    "Deterministic technical evidence (JSON): " + JSON.stringify(technicalAnalysis),
+    "Relevant personal historical outcomes (JSON): " + JSON.stringify(historicalEvidence) + ". Treat these only as descriptive historical evidence, never as a guaranteed probability or standalone trade trigger. Exclude not-traded records and do not over-weight small samples.",
+    "If platform OHLC is unavailable, attempt the visual OHLC fallback fields before deciding. A visual fallback is eligible only with at least 30 clearly readable completed candles, a clearly readable live entry quote, and visualExtractionConfidence of at least 0.85; the server will independently validate those extracted values. If visual extraction is incomplete or uncertain, return WAIT. If the deterministic engine has a valid directional decision, do not return the opposite direction; return WAIT when your interpretation conflicts. If the engine is waiting for a missing entry quote, provide visualEntryPrice only when it is clearly visible so the server can re-run the deterministic check.",
     "If the chart is blurry, cropped, obstructed, lacks enough candle history or is ambiguous, return WAIT.",
-    "Return ONLY JSON with keys: decision (CALL|PUT|WAIT), confidence (0-100), recommendedExpiry (30s|1m|2m|3m|5m), detectedPayout (number or null), reason (string), chartQuality (GOOD|LIMITED|POOR), trend (BULLISH|BEARISH|SIDEWAYS|UNCLEAR), riskFlags (string array).",
+    "Return ONLY JSON with keys: decision (CALL|PUT|WAIT), confidence (0-100), recommendedExpiry (30s|1m|2m|3m|5m), detectedPayout (number or null), reason (string), chartQuality (GOOD|LIMITED|POOR), trend (BULLISH|BEARISH|SIDEWAYS|UNCLEAR), riskFlags (string array), visualCandles (array or null), visualEntryPrice (number or null), visualExtractionConfidence (0-1), visualDevelopingCandle (object or null), visualDevelopingCandleAgeSeconds (number or null).",
     "Confidence measures confidence in visual interpretation/setup quality, NOT probability of winning. Never promise profit. If payout is not clearly legible use null."
   ].join("\n");
 
@@ -148,7 +160,7 @@ Deno.serve(async (req: Request) => {
       const payload: Record<string, unknown> = {
         model: selectedModel.model,
         temperature: 0.1,
-        max_completion_tokens: 1000,
+        max_completion_tokens: 1600,
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: prompt },
@@ -202,7 +214,7 @@ Deno.serve(async (req: Request) => {
             { text: "Analyze this chart screenshot and return the requested JSON." },
             { inlineData: { mimeType, data: base64 } }
           ]}],
-          generationConfig: { temperature: 0.1, maxOutputTokens: 1000, responseMimeType: "application/json" }
+          generationConfig: { temperature: 0.1, maxOutputTokens: 1600, responseMimeType: "application/json" }
         }),
         signal: AbortSignal.timeout(45000)
       });
@@ -244,8 +256,8 @@ Deno.serve(async (req: Request) => {
 
   const decision = parsed.decision;
   const confidence = Number(parsed.confidence);
-  const recommendedExpiry = typeof parsed.recommendedExpiry === "string" && EXPIRIES.has(parsed.recommendedExpiry)
-    ? parsed.recommendedExpiry : expiry;
+  // The user's selected contract expiry is authoritative; the model cannot silently change it.
+  const recommendedExpiry = expiry;
   const detectedPayout = parsed.detectedPayout == null ? null : Number(parsed.detectedPayout);
   const reason = typeof parsed.reason === "string" ? parsed.reason.slice(0, 1000) : "";
   const quality = ["GOOD", "LIMITED", "POOR"].includes(String(parsed.chartQuality)) ? parsed.chartQuality : "LIMITED";
@@ -255,20 +267,73 @@ Deno.serve(async (req: Request) => {
       (detectedPayout !== null && (!Number.isFinite(detectedPayout) || detectedPayout < 0 || detectedPayout > 100)) ||
       !reason) return reply({ error: "Model returned invalid signal fields. No signal generated." }, 502);
 
+  const modelVisualEntryPrice = typeof parsed.visualEntryPrice === "number" && Number.isFinite(parsed.visualEntryPrice) ? parsed.visualEntryPrice : null;
+  const visualEntryPrice = typeof marketData?.entryPrice === "number" && Number.isFinite(marketData.entryPrice) ? marketData.entryPrice : modelVisualEntryPrice;
+  const visualEntryPriceSource = typeof marketData?.entryPrice === "number" && Number.isFinite(marketData.entryPrice) ? (marketData.entryPriceSource || "platform_quote") : (modelVisualEntryPrice !== null ? "visual_quote_estimate" : null);
+  const capturedAtValue = Number(marketData?.capturedAt);
+  const capturedAt = Number.isFinite(capturedAtValue) && capturedAtValue > 0 ? capturedAtValue : Date.now();
+  if (marketData?.source === "platform" && technicalAnalysis.status === "ANALYZED" &&
+      Array.isArray(technicalAnalysis.riskFlags) && technicalAnalysis.riskFlags.includes("PLATFORM_ENTRY_QUOTE_UNAVAILABLE") &&
+      visualEntryPrice !== null) {
+    const hybridData: MarketData = { ...marketData, entryPrice: visualEntryPrice, entryPriceSource: "visual_quote_estimate", entryTimestamp: capturedAt };
+    technicalAnalysis = analyzeTechnicalData(hybridData, { timeframe: String(timeframe), expiryTime: String(expiry) });
+  }
+  if (technicalAnalysis.usable !== true && marketData?.source !== "platform" && Array.isArray(parsed.visualCandles)) {
+    const rawCandles = parsed.visualCandles.slice(-300);
+    const visualConfidence = Number(parsed.visualExtractionConfidence);
+    const secondsByTimeframe: Record<string, number> = { S5: 5, S15: 15, S30: 30, M1: 60, M3: 180, M5: 300, M15: 900 };
+    const barMs = (secondsByTimeframe[String(timeframe)] || 60) * 1000;
+    const visualCandles: { timestamp: number; open: number; high: number; low: number; close: number }[] = [];
+    for (let i = 0; i < rawCandles.length; i++) {
+      const candle = rawCandles[i];
+      if (!record(candle)) continue;
+      const { open, high, low, close } = candle;
+      if (![open, high, low, close].every(value => typeof value === "number" && Number.isFinite(value)) ||
+          (high as number) < Math.max(open as number, close as number) || (low as number) > Math.min(open as number, close as number) || (high as number) < (low as number)) continue;
+      visualCandles.push({ timestamp: capturedAt - (rawCandles.length - i) * barMs, open: open as number, high: high as number, low: low as number, close: close as number });
+    }
+    let developingCandle: MarketData["developingCandle"] = null;
+    const visualDeveloping = record(parsed.visualDevelopingCandle) ? parsed.visualDevelopingCandle : null;
+    const developingAge = Number(parsed.visualDevelopingCandleAgeSeconds);
+    if (visualDeveloping && Number.isFinite(developingAge) && developingAge >= 0 && developingAge <= barMs / 1000) {
+      const { open, high, low, close } = visualDeveloping;
+      if ([open, high, low, close].every(value => typeof value === "number" && Number.isFinite(value)) &&
+          (high as number) >= Math.max(open as number, close as number) && (low as number) <= Math.min(open as number, close as number) && (high as number) >= (low as number)) {
+        developingCandle = { timestamp: capturedAt - developingAge * 1000, open: open as number, high: high as number, low: low as number, close: close as number };
+      }
+    }
+    if (visualCandles.length >= 30 && visualCandles.length === rawCandles.length) {
+      const visualData: MarketData = { source: "visual", sourceConfidence: Number.isFinite(visualConfidence) ? visualConfidence : 0, candles: visualCandles, developingCandle, entryPrice: visualEntryPrice, entryPriceSource: visualEntryPriceSource, entryTimestamp: visualEntryPrice !== null ? (typeof marketData?.entryTimestamp === "number" && Number.isFinite(marketData.entryTimestamp) ? marketData.entryTimestamp : capturedAt) : null, capturedAt, symbol: typeof marketData?.symbol === "string" ? marketData.symbol : null };
+      technicalAnalysis = analyzeTechnicalData(visualData, { timeframe: String(timeframe), expiryTime: String(expiry) });
+    }
+  }
   // Enforce payout eligibility in code, not by relying on the vision model to obey the prompt.
   // If payout cannot be read, eligibility is unverified and the only safe result is WAIT.
   const payoutEligible = detectedPayout !== null && detectedPayout >= payout;
   const payoutGate = detectedPayout === null ? "UNKNOWN" : payoutEligible ? "PASS" : "FAIL";
-  const finalDecision = quality === "POOR" || !payoutEligible ? "WAIT" : decision;
+  const technicalDirection = technicalAnalysis.decision;
+  const technicalGatePass = technicalAnalysis.usable === true &&
+    (technicalDirection === "CALL" || technicalDirection === "PUT") && decision === technicalDirection;
+  const finalDecision = quality === "POOR" || !payoutEligible || !technicalGatePass ? "WAIT" : decision;
   const finalReason = !payoutEligible
     ? detectedPayout === null
       ? reason + " Payout could not be verified against the " + payout + "% minimum, so the result is WAIT."
       : reason + " Detected payout " + detectedPayout + "% is below the configured " + payout + "% minimum, so the result is WAIT."
-    : quality === "POOR" ? reason + " Chart quality is poor, so the result is WAIT." : reason;
+    : quality === "POOR" ? reason + " Chart quality is poor, so the result is WAIT."
+    : !technicalGatePass ? reason + " Deterministic technical validation did not confirm the same direction with reliable candle and expiry evidence, so the result is WAIT."
+    : reason;
   const riskFlags = Array.isArray(parsed.riskFlags)
     ? parsed.riskFlags.filter((x) => typeof x === "string").slice(0, 8)
     : [];
   if (!payoutEligible) riskFlags.push(payoutGate === "UNKNOWN" ? "PAYOUT_NOT_VERIFIED" : "PAYOUT_BELOW_MINIMUM");
+  if (!technicalGatePass) riskFlags.push("TECHNICAL_VALIDATION_NOT_PASSED");
+  for (const flag of (Array.isArray(technicalAnalysis.riskFlags) ? technicalAnalysis.riskFlags : [])) {
+    if (typeof flag === "string" && riskFlags.length < 10 && !riskFlags.includes(flag)) riskFlags.push(flag);
+  }
+
+  const expirySecondsByChoice: Record<string, number> = { "30s": 30, "1m": 60, "2m": 120, "3m": 180, "5m": 300 };
+  const signalIssuedAt = Date.now();
+  const signalExpiryTimestamp = new Date(signalIssuedAt + (expirySecondsByChoice[recommendedExpiry] || 60) * 1000).toISOString();
 
   return reply({
     decision: finalDecision,
@@ -279,6 +344,13 @@ Deno.serve(async (req: Request) => {
     reason: finalReason,
     chartQuality: quality,
     trend: parsed.trend ?? "UNCLEAR",
+    technicalAnalysis,
+    historicalEvidence,
+    entryPrice: technicalAnalysis?.expiry?.entryPrice ?? null,
+    entryPriceSource: technicalAnalysis?.expiry?.entryPriceSource ?? null,
+    entryTimestamp: technicalAnalysis?.expiry?.entryTimestamp ? new Date(technicalAnalysis.expiry.entryTimestamp).toISOString() : null,
+    signalIssuedAt: new Date(signalIssuedAt).toISOString(),
+    expiryTimestamp: signalExpiryTimestamp,
     riskFlags: riskFlags.slice(0, 10),
     marketType: market,
     model: selectedModel.model,

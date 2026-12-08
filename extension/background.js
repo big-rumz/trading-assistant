@@ -117,7 +117,9 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
     if(message.type==="CAPTURE_CHART"){
       const tabs=await chrome.tabs.query({active:true,currentWindow:true}); const tab=tabs[0];
       if(!tab?.id||!tab.windowId)throw new Error("No active chart tab found.");
-      const screenshot=await chrome.tabs.captureVisibleTab(tab.windowId,{format:"jpeg",quality:82}); sendResponse({ok:true,screenshot,tabId:tab.id}); return;
+      const extraction=await chrome.tabs.sendMessage(tab.id,{type:"EXTRACT_MARKET_DATA"}).catch(()=>null);
+      const screenshot=await chrome.tabs.captureVisibleTab(tab.windowId,{format:"jpeg",quality:82});
+      sendResponse({ok:true,screenshot,tabId:tab.id,capturedAt:Date.now(),marketData:extraction?.marketData||null,marketDataDiagnostic:extraction?.diagnostic||"The chart did not expose structured candle data; visual OHLC fallback will be attempted in the selected model request."}); return;
     }
     if(message.type==="START_ANALYSIS_JOB"){
       const existing=await chrome.storage.local.get(["activeJobId","activeJobTabId"]);
@@ -187,6 +189,37 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
         method:"DELETE",headers:{Prefer:"return=representation"}
       });
       sendResponse({ok:true,deleted:(data||[]).length}); return;
+    }
+    if(message.type==="GET_SIGNAL_OUTCOME" || message.type==="SUBMIT_SIGNAL_OUTCOME"){
+      const jobId=String(message.jobId||"");
+      if(!/^[0-9a-f-]{36}$/i.test(jobId))throw new Error("A valid analysis job is required.");
+      const records=await supabaseRequest("/rest/v1/performance_signal_records?job_id=eq."+encodeURIComponent(jobId)+"&select=id,user_id,decision,expiry_timestamp&limit=1");
+      const record=records?.[0];
+      if(!record)throw new Error("The permanent signal record is not available yet.");
+      if(!["CALL","PUT"].includes(record.decision))throw new Error("Only CALL and PUT signals can receive an outcome.");
+      const outcomePath="/rest/v1/performance_signal_outcomes?record_id=eq."+encodeURIComponent(record.id)+"&select=outcome,source,submitted_at&limit=1";
+      if(message.type==="GET_SIGNAL_OUTCOME"){
+        const outcomes=await supabaseRequest(outcomePath);
+        sendResponse({ok:true,outcome:outcomes?.[0]||null,expiryTimestamp:record.expiry_timestamp}); return;
+      }
+      const outcome=String(message.outcome||"");
+      if(!["successful","unsuccessful","not_traded"].includes(outcome))throw new Error("Choose Successful, Unsuccessful or Not traded.");
+      if(record.expiry_timestamp&&Date.parse(record.expiry_timestamp)>Date.now())throw new Error("Outcome feedback becomes available after the signal expiry.");
+      const stored=await chrome.storage.local.get(["session"]);
+      const userId=stored.session?.user?.id;
+      if(!userId||userId!==record.user_id)throw new Error("You can only submit feedback for your own signal.");
+      let inserted;
+      try {
+        inserted=await supabaseRequest("/rest/v1/performance_signal_outcomes",{
+          method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},
+          body:JSON.stringify({record_id:record.id,user_id:userId,outcome,source:"self_reported"})
+        });
+      } catch (error) {
+        const existing=await supabaseRequest(outcomePath);
+        if(existing?.[0]){sendResponse({ok:true,outcome:existing[0],alreadyRecorded:true});return;}
+        throw error;
+      }
+      sendResponse({ok:true,outcome:inserted?.[0]||{outcome,source:"self_reported"}}); return;
     }
     if(message.type==="OPEN_ANALYSIS_PANEL"){
       const tabs=await chrome.tabs.query({active:true,currentWindow:true});
