@@ -179,6 +179,9 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   const expectedIntervalMs=barSeconds*1000;
   if(clean.slice(1).some((c,i)=>{const delta=c.timestamp-clean[i].timestamp;return delta<expectedIntervalMs*.5||delta>expectedIntervalMs*1.5;}))flags.push("IRREGULAR_CANDLE_INTERVALS");
   const now=Date.now(),inputEntryTimestamp=finite(input.entryTimestamp)?input.entryTimestamp:null,hasEntryTimestamp=inputEntryTimestamp!==null,entryTime=inputEntryTimestamp??now;
+  const captureAgeMs=finite(input.capturedAt)?Math.max(0,now-input.capturedAt):null;
+  const maxCaptureAgeMs=Math.min(15000,Math.max(5000,expiry*250));
+  if(captureAgeMs!==null&&captureAgeMs>maxCaptureAgeMs)flags.push("CHART_CAPTURE_TOO_OLD_FOR_SELECTED_EXPIRY");
   const expiryTime=finite(input.expiryTimestamp)?input.expiryTimestamp:hasEntryTimestamp?entryTime+expiry*1000:null;
   const developing=developingCandle;
   const developingAge=developing?Math.max(0,(now-developing.timestamp)/1000):null;
@@ -212,7 +215,7 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
     higherTimeframeContext,
     supportResistance:levels,smc:{fairValueGaps:gaps,orderBlockCandidate:orderBlock},momentum:{rsi:momentumRsi===null?null:Number(momentumRsi.toFixed(2)),ema9:Number(fast[fast.length-1].toPrecision(8)),ema21:Number(slow[slow.length-1].toPrecision(8)),macd:macdValue?{line:Number(macdValue.line.toPrecision(8)),signal:Number(macdValue.signal.toPrecision(8)),histogram:Number(macdValue.histogram.toPrecision(8))}:null,direction:rsiDirection},
     volatility:{atr:atrValue,rangeRatio:volatilityRatio===null?null:Number(volatilityRatio.toFixed(2)),regime:volatilityRatio!==null&&volatilityRatio>2?"EXPANSION":structure.trend==="RANGING"?"CONTRACTION_OR_RANGE":"NORMAL"},
-    expiry:{timeframe:settings.timeframe,expiryTime:settings.expiryTime,entryTimestamp:hasEntryTimestamp?entryTime:null,expiryTimestamp:expiryTime,lateCandle,expectedMoveRange,entryDisplacementAtr,entryPrice:finite(input.entryPrice)?input.entryPrice:null,entryPriceSource:finite(input.entryPrice)?(input.entryPriceSource||"platform_quote"):null},
+    expiry:{timeframe:settings.timeframe,expiryTime:settings.expiryTime,entryTimestamp:hasEntryTimestamp?entryTime:null,expiryTimestamp:expiryTime,lateCandle,captureAgeMs,maxCaptureAgeMs,expectedMoveRange,entryDisplacementAtr,entryPrice:finite(input.entryPrice)?input.entryPrice:null,entryPriceSource:finite(input.entryPrice)?(input.entryPriceSource||"platform_quote"):null},
     riskFlags:flags
   };
 }
