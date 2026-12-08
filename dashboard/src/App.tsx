@@ -19,6 +19,7 @@ export default function App() {
   const [signals,setSignals] = useState<Signal[]>([]);
   const [profileDraft,setProfileDraft] = useState("");
   const [refreshing,setRefreshing] = useState(false);
+  const [clearConfirmOpen,setClearConfirmOpen] = useState(false);
   const recovery = useMemo(()=>new URLSearchParams(window.location.search).get("type")==="recovery",[]);
   useEffect(()=>{
     if(!supabase)return;
@@ -62,8 +63,10 @@ export default function App() {
     if(!supabase)return;const {error}=await supabase.from("signals").delete().eq("id",id);if(error){setError(error.message);return;}setSignals(rows=>rows.filter(row=>row.id!==id));
   };
   const clearHistory=async()=>{
-    if(!supabase)return;if(!window.confirm("Delete all your saved signals? This cannot be undone."))return;
-    const {error}=await supabase.from("signals").delete().gt("expires_at","1970-01-01T00:00:00.000Z");if(error){setError(error.message);return;}setSignals([]);
+    if(!supabase)return;setBusy(true);setError("");
+    try{const {error}=await supabase.from("signals").delete().gt("expires_at","1970-01-01T00:00:00.000Z");if(error)throw error;setSignals([]);setClearConfirmOpen(false);setStatus("Signal history cleared.");}
+    catch(e){setError(e instanceof Error?e.message:"Could not clear signal history.");}
+    finally{setBusy(false);}
   };
   return <main className="download-shell">
     <header className="site-header">
@@ -102,11 +105,12 @@ export default function App() {
         <div className="profile-card"><div className="profile-title"><UserRound size={17}/><strong>Profile settings</strong></div><label>Display name<input value={profileDraft} onChange={e=>setProfileDraft(e.target.value)} placeholder="Your display name"/></label><button className="button-quiet" onClick={()=>void saveProfile()} disabled={busy}>Save profile</button><p className="profile-email">{session.user.email}</p></div>
         <div className="history-card"><div className="history-title"><div><strong>Recent signal history</strong><small>Automatically removed after 24 hours</small></div><button className="icon-refresh" onClick={()=>void loadAccount()} disabled={refreshing}><RefreshCw size={15}/></button></div>
           {signals.length===0?<p className="empty-history">No saved signals in the last 24 hours.</p>:<div className="history-table">{signals.map(signal=><article className="history-item" key={signal.id}><span className={"signal-badge "+signal.decision}>{signal.decision}</span><div className="history-copy"><strong>{signal.market_type} · {Math.round(Number(signal.confidence)||0)}% confidence</strong><p>{signal.reason}</p><small>{new Date(signal.created_at).toLocaleString()} · {signal.recommended_expiry}</small></div><button className="delete-signal" title="Delete signal" onClick={()=>void deleteSignal(signal.id)}><Trash2 size={15}/></button></article>)}</div>}
-          {signals.length>0&&<button className="clear-history" onClick={()=>void clearHistory()}>Clear all signals</button>}
+          {signals.length>0&&<button className="clear-history" onClick={()=>setClearConfirmOpen(true)}>Clear all signals</button>}
         </div>
       </div>}
       {status&&<p className="portal-message"><CheckCircle2 size={14}/>{status}</p>}{error&&<p className="portal-message error"><AlertCircle size={14}/>{error}</p>}
     </section>
+    {clearConfirmOpen&&<div className="dialog-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setClearConfirmOpen(false);}}><section className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="clear-history-title" aria-describedby="clear-history-description"><span className="dialog-icon"><Trash2 size={18}/></span><h3 id="clear-history-title">Clear signal history?</h3><p id="clear-history-description">This permanently deletes the saved signals currently in your account. This action cannot be undone.</p><div className="dialog-actions"><button type="button" className="button-quiet" onClick={()=>setClearConfirmOpen(false)} disabled={busy}>Cancel</button><button type="button" className="button-danger" onClick={()=>void clearHistory()} disabled={busy}>{busy?"Clearing…":"Delete history"}</button></div></section></div>}
     <footer><span>TRADE ASSIST · CHART INTELLIGENCE</span><span>Decision support only · No automatic trade execution</span></footer>
   </main>;
 }
