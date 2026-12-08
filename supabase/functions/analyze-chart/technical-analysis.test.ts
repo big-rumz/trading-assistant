@@ -36,6 +36,12 @@ Deno.test("accepts high-confidence visual candles as estimated data, not platfor
   const result: any = analyzeTechnicalData({ source: "visual", sourceConfidence: 0.9, candles: makeCandles(), entryPrice: makeCandles().at(-1)?.close, entryTimestamp: Date.now() }, { timeframe: "M1", expiryTime: "1m" });
   if (result.usable !== true || result.source !== "visual" || result.timestampAlignment !== "estimated_from_chart_order") throw new Error("High-confidence visual OHLC should be accepted only as explicitly estimated data.");
 });
+Deno.test("rejects a chart capture that is stale for a short expiry", () => {
+  const capturedAt = Date.now() - 20000;
+  const candles = makeCandles();
+  const result: any = analyzeTechnicalData({ source: "platform", sourceConfidence: 1, candles, entryPrice: candles[candles.length - 1].close, entryTimestamp: capturedAt, capturedAt }, { timeframe: "M1", expiryTime: "1m" });
+  if (result.decision !== "WAIT" || !result.riskFlags.includes("CHART_CAPTURE_TOO_OLD_FOR_SELECTED_EXPIRY")) throw new Error("Stale chart data must not generate a short-expiry signal.");
+});
 Deno.test("requires a fresh contract entry quote", () => {
   const result = analyzeTechnicalData({ source: "platform", sourceConfidence: 1, candles: makeCandles() }, { timeframe: "M1", expiryTime: "1m" });
   if (result.decision !== "WAIT" || !result.riskFlags.includes("PLATFORM_ENTRY_QUOTE_UNAVAILABLE") || !result.riskFlags.includes("DEVELOPING_CANDLE_UNAVAILABLE_FOR_SHORT_EXPIRY")) throw new Error("Missing entry quote and live-candle context must return WAIT.");
