@@ -152,7 +152,7 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
     patterns,marketStructure:{trend:structure.trend,bos:structure.bos,sweepHigh:structure.sweepHigh,sweepLow:structure.sweepLow,swingHighs:structure.swingHighs,swingLows:structure.swingLows},
     supportResistance:levels,momentum:{rsi:momentumRsi===null?null:Number(momentumRsi.toFixed(2)),ema9:Number(fast[fast.length-1].toPrecision(8)),ema21:Number(slow[slow.length-1].toPrecision(8)),direction:rsiDirection},
     volatility:{atr:atrValue,rangeRatio:volatilityRatio===null?null:Number(volatilityRatio.toFixed(2)),regime:volatilityRatio!==null&&volatilityRatio>2?"EXPANSION":structure.trend==="RANGING"?"CONTRACTION_OR_RANGE":"NORMAL"},
-    expiry:{timeframe:settings.timeframe,expiryTime:settings.expiryTime,expiryTimestamp:expiryTime,lateCandle,entryPrice:finite(input.entryPrice)?input.entryPrice:null,entryPriceSource:finite(input.entryPrice)?"platform_quote":null},
+    expiry:{timeframe:settings.timeframe,expiryTime:settings.expiryTime,entryTimestamp:entryTime,expiryTimestamp:expiryTime,lateCandle,entryPrice:finite(input.entryPrice)?input.entryPrice:null,entryPriceSource:finite(input.entryPrice)?"platform_quote":null},
     riskFlags:flags
   };
 }
