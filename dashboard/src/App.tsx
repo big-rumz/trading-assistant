@@ -21,6 +21,7 @@ export default function App() {
   const [refreshing,setRefreshing] = useState(false);
   const [clearConfirmOpen,setClearConfirmOpen] = useState(false);
   const recovery = useMemo(()=>new URLSearchParams(window.location.search).get("type")==="recovery",[]);
+  useEffect(()=>{if(!clearConfirmOpen)return;const onKeyDown=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!busy)setClearConfirmOpen(false);};window.addEventListener("keydown",onKeyDown);return()=>window.removeEventListener("keydown",onKeyDown);},[clearConfirmOpen,busy]);
   useEffect(()=>{
     if(!supabase)return;
     void supabase.auth.getSession().then(({data})=>setSession(data.session));
