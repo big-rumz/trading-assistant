@@ -331,6 +331,10 @@ Deno.serve(async (req: Request) => {
     if (typeof flag === "string" && riskFlags.length < 10 && !riskFlags.includes(flag)) riskFlags.push(flag);
   }
 
+  const expirySecondsByChoice: Record<string, number> = { "30s": 30, "1m": 60, "2m": 120, "3m": 180, "5m": 300 };
+  const signalIssuedAt = Date.now();
+  const signalExpiryTimestamp = new Date(signalIssuedAt + (expirySecondsByChoice[recommendedExpiry] || 60) * 1000).toISOString();
+
   return reply({
     decision: finalDecision,
     confidence: quality === "POOR" ? Math.min(confidence, 25) : confidence,
@@ -345,7 +349,8 @@ Deno.serve(async (req: Request) => {
     entryPrice: technicalAnalysis?.expiry?.entryPrice ?? null,
     entryPriceSource: technicalAnalysis?.expiry?.entryPriceSource ?? null,
     entryTimestamp: technicalAnalysis?.expiry?.entryTimestamp ? new Date(technicalAnalysis.expiry.entryTimestamp).toISOString() : null,
-    expiryTimestamp: technicalAnalysis?.expiry?.expiryTimestamp ? new Date(technicalAnalysis.expiry.expiryTimestamp).toISOString() : null,
+    signalIssuedAt: new Date(signalIssuedAt).toISOString(),
+    expiryTimestamp: signalExpiryTimestamp,
     riskFlags: riskFlags.slice(0, 10),
     marketType: market,
     model: selectedModel.model,
