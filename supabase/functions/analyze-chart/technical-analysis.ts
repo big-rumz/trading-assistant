@@ -202,7 +202,7 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   if(!timingUsable)flags.push("EXPIRY_TIMING_NOT_FAVOURABLE");
   const normalizedConfidence=clamp(45+margin*5+Math.min(total,8)*2-(flags.length*4),0,85);
   return {
-    status:"ANALYZED",usable:dataUsable,source:input.source,timestampAlignment:input.source==="visual"?"estimated_from_chart_order":"platform_timestamp",decision:direction==="BULLISH"?"CALL":direction==="BEARISH"?"PUT":"WAIT",
+    status:"ANALYZED",usable:dataUsable,timestampAlignment:input.source==="visual"?"estimated_from_chart_order":"platform_timestamp",decision:direction==="BULLISH"?"CALL":direction==="BEARISH"?"PUT":"WAIT",
     directionalBias:winner,confluenceScore:total,opposingScore:Math.min(directionScores.BULLISH,directionScores.BEARISH),
     technicalConfidence:normalizedConfidence,source:input.source,sourceConfidence:confidence,
     candleCount:clean.length,latestCandle:{timestamp:last.timestamp,open:last.open,high:last.high,low:last.low,close:last.close,bodyRatio:Number(bodyRatio.toFixed(3))},
