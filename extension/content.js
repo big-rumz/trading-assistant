@@ -337,6 +337,82 @@
     }
   });
 
+  function numericAttribute(element, names) {
+    for (const name of names) {
+      const raw = element.getAttribute(name);
+      if (raw === null || raw.trim() === "") continue;
+      const value = Number(raw.replace(/,/g, ""));
+      if (Number.isFinite(value)) return value;
+    }
+    return null;
+  }
+  function candleTimestamp(element) {
+    const raw = element.getAttribute("data-time") || element.getAttribute("data-timestamp") || element.getAttribute("data-time-ms");
+    if (!raw) return null;
+    const numeric = Number(raw);
+    if (Number.isFinite(numeric)) return numeric < 100000000000 ? numeric * 1000 : numeric;
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  function extractPlatformMarketData() {
+    const selectors = [
+      '[data-candle-closed="true"][data-open][data-high][data-low][data-close]',
+      '[data-completed="true"][data-o][data-h][data-l][data-c]'
+    ];
+    let elements = [];
+    for (const selector of selectors) {
+      const found = Array.from(document.querySelectorAll(selector));
+      if (found.length >= 30) { elements = found; break; }
+    }
+    if (elements.length < 30) {
+      return { marketData: null, diagnostic: "The active chart did not expose 30 explicitly completed OHLC candles through its DOM. No candle values were guessed." };
+    }
+    const candles = elements.map(element => ({
+      timestamp: candleTimestamp(element),
+      open: numericAttribute(element, ["data-open", "data-o"]),
+      high: numericAttribute(element, ["data-high", "data-h"]),
+      low: numericAttribute(element, ["data-low", "data-l"]),
+      close: numericAttribute(element, ["data-close", "data-c"])
+    })).filter(c => c.timestamp !== null && [c.open,c.high,c.low,c.close].every(Number.isFinite));
+    if (candles.length < 30) {
+      return { marketData: null, diagnostic: "The chart exposed candle elements, but fewer than 30 contained complete timestamped OHLC values." };
+    }
+    candles.sort((a,b)=>a.timestamp-b.timestamp);
+    const priceElement = document.querySelector("[data-current-price]");
+    const entryPrice = priceElement ? numericAttribute(priceElement, ["data-current-price"]) : null;
+    const currentElement = document.querySelector('[data-current-candle="true"][data-open][data-high][data-low][data-close]');
+    let developingCandle = null;
+    if (currentElement) {
+      const candidate = {
+        timestamp: candleTimestamp(currentElement),
+        open: numericAttribute(currentElement, ["data-open"]),
+        high: numericAttribute(currentElement, ["data-high"]),
+        low: numericAttribute(currentElement, ["data-low"]),
+        close: numericAttribute(currentElement, ["data-close"])
+      };
+      if (candidate.timestamp !== null && [candidate.open,candidate.high,candidate.low,candidate.close].every(Number.isFinite)) developingCandle = candidate;
+    }
+    return {
+      marketData: {
+        source: "platform",
+        sourceConfidence: 1,
+        candles: candles.slice(-300),
+        developingCandle,
+        entryPrice,
+        entryTimestamp: Date.now(),
+        symbol: document.querySelector("[data-asset-name]")?.getAttribute("data-asset-name") || null
+      },
+      diagnostic: "Read-only platform DOM candle adapter returned " + candles.length + " completed candles."
+    };
+  }
+
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message?.type !== "EXTRACT_MARKET_DATA") return false;
+    try { sendResponse({ ok: true, ...extractPlatformMarketData() }); }
+    catch (error) { sendResponse({ ok: false, marketData: null, diagnostic: error?.message || "Candle extraction failed." }); }
+    return false;
+  });
+
   chrome.runtime.onMessage.addListener(message => {
     if (message?.type === "ANALYSIS_COMPLETE" && message.analysis?.result) {
       const saved = message.analysis;
