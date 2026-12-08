@@ -37,6 +37,19 @@
     .divider{height:1px;background:#253c50;margin:12px 0}
     .action{border:1px solid #355267;border-radius:8px;background:#102438;color:#c4d4e1;min-width:29px;height:28px;font-size:16px;cursor:pointer}
     .panel-note{color:#8298aa;font-size:9px;line-height:1.5;margin-top:12px}
+    .history{margin-top:16px;border-top:1px solid #253c50;padding-top:12px}
+    .history-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .history-title{color:#a9bdcc;font-size:9px;font-weight:800;letter-spacing:1px}
+    .history-button{border:1px solid #355267;border-radius:7px;background:#102438;color:#79dabb;padding:6px 8px;font-size:9px;font-weight:700;cursor:pointer}
+    .history-list{display:grid;gap:7px;margin-top:9px}
+    .history-row{display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:8px;padding:8px;border:1px solid #243d50;border-radius:9px;background:#0b1b2a}
+    .history-side{min-width:38px;font-size:12px;font-weight:900}
+    .history-copy{min-width:0}.history-copy strong{display:block;color:#e1ebf3;font-size:10px}
+    .history-copy p{margin:4px 0 0;color:#9eb1c0;font-size:9px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .history-time{display:block;color:#728a9e;font-size:8px;margin-top:4px}
+    .history-delete{border:0;background:transparent;color:#a4b4c1;font-size:14px;cursor:pointer;padding:0 3px}
+    .history-empty{color:#8298aa;font-size:10px;line-height:1.5;padding:8px 0}
+    .body{max-height:calc(72vh - 58px);overflow-y:auto;overscroll-behavior:contain}
     [hidden]{display:none!important}
   `;
 
