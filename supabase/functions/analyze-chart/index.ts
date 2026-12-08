@@ -145,7 +145,7 @@ Deno.serve(async (req: Request) => {
     "If the current unfinished candle is clearly visible, return visualDevelopingCandle as {open,high,low,close} and visualDevelopingCandleAgeSeconds as a number; otherwise return null for both. Do not include unfinished candles in visualCandles.",
     "Deterministic technical evidence (JSON): " + JSON.stringify(technicalAnalysis),
     "Relevant personal historical outcomes (JSON): " + JSON.stringify(historicalEvidence) + ". Treat these only as descriptive historical evidence, never as a guaranteed probability or standalone trade trigger. Exclude not-traded records and do not over-weight small samples.",
-    "If deterministic candle data is unavailable, unreliable, insufficient, late for the selected expiry, or the engine returns WAIT, the final decision must be WAIT. If the engine has a directional decision, do not return the opposite direction; return WAIT when AI interpretation conflicts.",
+    "If platform OHLC is unavailable, attempt the visual OHLC fallback fields before deciding. A visual fallback is eligible only with at least 30 clearly readable completed candles, a clearly readable live entry quote, and visualExtractionConfidence of at least 0.85; the server will independently validate those extracted values. If visual extraction is incomplete or uncertain, return WAIT. If the deterministic engine has a valid directional decision, do not return the opposite direction; return WAIT when your interpretation conflicts. If the engine is waiting for a missing entry quote, provide visualEntryPrice only when it is clearly visible so the server can re-run the deterministic check.",
     "If the chart is blurry, cropped, obstructed, lacks enough candle history or is ambiguous, return WAIT.",
     "Return ONLY JSON with keys: decision (CALL|PUT|WAIT), confidence (0-100), recommendedExpiry (30s|1m|2m|3m|5m), detectedPayout (number or null), reason (string), chartQuality (GOOD|LIMITED|POOR), trend (BULLISH|BEARISH|SIDEWAYS|UNCLEAR), riskFlags (string array), visualCandles (array or null), visualEntryPrice (number or null), visualExtractionConfidence (0-1), visualDevelopingCandle (object or null), visualDevelopingCandleAgeSeconds (number or null).",
     "Confidence measures confidence in visual interpretation/setup quality, NOT probability of winning. Never promise profit. If payout is not clearly legible use null."
@@ -267,11 +267,18 @@ Deno.serve(async (req: Request) => {
       (detectedPayout !== null && (!Number.isFinite(detectedPayout) || detectedPayout < 0 || detectedPayout > 100)) ||
       !reason) return reply({ error: "Model returned invalid signal fields. No signal generated." }, 502);
 
+  const visualEntryPrice = typeof parsed.visualEntryPrice === "number" && Number.isFinite(parsed.visualEntryPrice) ? parsed.visualEntryPrice : null;
+  const capturedAtValue = Number(marketData?.capturedAt);
+  const capturedAt = Number.isFinite(capturedAtValue) && capturedAtValue > 0 ? capturedAtValue : Date.now();
+  if (marketData?.source === "platform" && technicalAnalysis.status === "ANALYZED" &&
+      Array.isArray(technicalAnalysis.riskFlags) && technicalAnalysis.riskFlags.includes("PLATFORM_ENTRY_QUOTE_UNAVAILABLE") &&
+      visualEntryPrice !== null) {
+    const hybridData: MarketData = { ...marketData, entryPrice: visualEntryPrice, entryPriceSource: "visual_quote_estimate", entryTimestamp: capturedAt };
+    technicalAnalysis = analyzeTechnicalData(hybridData, { timeframe: String(timeframe), expiryTime: String(expiry) });
+  }
   if (technicalAnalysis.usable !== true && marketData?.source !== "platform" && Array.isArray(parsed.visualCandles)) {
     const rawCandles = parsed.visualCandles.slice(-300);
     const visualConfidence = Number(parsed.visualExtractionConfidence);
-    const capturedAtValue = Number(marketData?.capturedAt);
-    const capturedAt = Number.isFinite(capturedAtValue) && capturedAtValue > 0 ? capturedAtValue : Date.now();
     const secondsByTimeframe: Record<string, number> = { S5: 5, S15: 15, S30: 30, M1: 60, M3: 180, M5: 300, M15: 900 };
     const barMs = (secondsByTimeframe[String(timeframe)] || 60) * 1000;
     const visualCandles: { timestamp: number; open: number; high: number; low: number; close: number }[] = [];
@@ -283,7 +290,6 @@ Deno.serve(async (req: Request) => {
           (high as number) < Math.max(open as number, close as number) || (low as number) > Math.min(open as number, close as number) || (high as number) < (low as number)) continue;
       visualCandles.push({ timestamp: capturedAt - (rawCandles.length - i) * barMs, open: open as number, high: high as number, low: low as number, close: close as number });
     }
-    const visualEntryPrice = typeof parsed.visualEntryPrice === "number" && Number.isFinite(parsed.visualEntryPrice) ? parsed.visualEntryPrice : null;
     let developingCandle: MarketData["developingCandle"] = null;
     const visualDeveloping = record(parsed.visualDevelopingCandle) ? parsed.visualDevelopingCandle : null;
     const developingAge = Number(parsed.visualDevelopingCandleAgeSeconds);
@@ -295,7 +301,7 @@ Deno.serve(async (req: Request) => {
       }
     }
     if (visualCandles.length >= 30) {
-      const visualData: MarketData = { source: "visual", sourceConfidence: Number.isFinite(visualConfidence) ? visualConfidence : 0, candles: visualCandles, developingCandle, entryPrice: visualEntryPrice, entryTimestamp: visualEntryPrice !== null ? capturedAt : null, capturedAt, symbol: typeof marketData?.symbol === "string" ? marketData.symbol : null };
+      const visualData: MarketData = { source: "visual", sourceConfidence: Number.isFinite(visualConfidence) ? visualConfidence : 0, candles: visualCandles, developingCandle, entryPrice: visualEntryPrice, entryPriceSource: visualEntryPrice !== null ? "visual_quote_estimate" : null, entryTimestamp: visualEntryPrice !== null ? capturedAt : null, capturedAt, symbol: typeof marketData?.symbol === "string" ? marketData.symbol : null };
       technicalAnalysis = { ...analyzeTechnicalData(visualData, { timeframe: String(timeframe), expiryTime: String(expiry) }), visualExtraction: { method: "selected_model_visual_ohlc", confidence: visualData.sourceConfidence, timestampAlignment: "estimated_from_chart_order" } };
     }
   }
