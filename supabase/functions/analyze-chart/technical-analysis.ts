@@ -167,6 +167,8 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   const timeframeSeconds:Record<string,number>={S5:5,S15:15,S30:30,M1:60,M3:180,M5:300,M15:900};
   const expirySeconds:Record<string,number>={"30s":30,"1m":60,"2m":120,"3m":180,"5m":300};
   const barSeconds=timeframeSeconds[settings.timeframe]||60,expiry=expirySeconds[settings.expiryTime]||60;
+  const expectedIntervalMs=barSeconds*1000;
+  if(clean.slice(1).some((c,i)=>{const delta=c.timestamp-clean[i].timestamp;return delta<expectedIntervalMs*.5||delta>expectedIntervalMs*1.5;}))flags.push("IRREGULAR_CANDLE_INTERVALS");
   const now=Date.now(),inputEntryTimestamp=finite(input.entryTimestamp)?input.entryTimestamp:null,hasEntryTimestamp=inputEntryTimestamp!==null,entryTime=inputEntryTimestamp??now;
   const expiryTime=finite(input.expiryTimestamp)?input.expiryTimestamp:hasEntryTimestamp?entryTime+expiry*1000:null;
   const developing=input.developingCandle||null;
