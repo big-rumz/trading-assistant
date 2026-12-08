@@ -32,6 +32,10 @@ Deno.test("does not promote low-confidence visual OHLC to a usable signal", () =
   if (result.usable !== false || result.decision !== "WAIT") throw new Error("Low-confidence visual extraction must fail closed.");
 });
 
+Deno.test("accepts high-confidence visual candles as estimated data, not platform data", () => {
+  const result: any = analyzeTechnicalData({ source: "visual", sourceConfidence: 0.9, candles: makeCandles(), entryPrice: makeCandles().at(-1)?.close, entryTimestamp: Date.now() }, { timeframe: "M1", expiryTime: "1m" });
+  if (result.usable !== true || result.source !== "visual" || result.timestampAlignment !== "estimated_from_chart_order") throw new Error("High-confidence visual OHLC should be accepted only as explicitly estimated data.");
+});
 Deno.test("requires a fresh contract entry quote", () => {
   const result = analyzeTechnicalData({ source: "platform", sourceConfidence: 1, candles: makeCandles() }, { timeframe: "M1", expiryTime: "1m" });
   if (result.decision !== "WAIT" || !result.riskFlags.includes("PLATFORM_ENTRY_QUOTE_UNAVAILABLE")) throw new Error("Missing entry quote must return WAIT.");
