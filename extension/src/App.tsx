@@ -43,6 +43,8 @@ export default function App() {
   const [showPassword, setShowPassword] = useState(false);
   const [settings, setSettings] = useState<Settings>(defaults);
   const [screenshot, setScreenshot] = useState<string | null>(null);
+  const [marketData, setMarketData] = useState<Record<string, unknown> | null>(null);
+  const [marketDataDiagnostic, setMarketDataDiagnostic] = useState("");
   const [job, setJob] = useState<Job | null>(null);
   const [result, setResult] = useState<Analysis | null>(null);
   const [status, setStatus] = useState("Open a Pocket Option chart, capture the visible chart and review the AI interpretation.");
@@ -157,7 +159,7 @@ export default function App() {
     try {
       const response = await chrome.runtime.sendMessage({ type: "CAPTURE_CHART" });
       if (!response?.ok) throw new Error(response?.error || "Chart capture failed.");
-      setScreenshot(response.screenshot); setStatus("Screenshot captured. Review it before starting analysis.");
+      setScreenshot(response.screenshot); setMarketData(response.marketData || null); setMarketDataDiagnostic(response.marketDataDiagnostic || ""); setStatus(response.marketData ? "Chart and structured candle data captured. Review before analysis." : "Chart screenshot captured. Structured OHLC data was not exposed by the current chart; deterministic validation will return WAIT rather than invent candle values.");
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   const startAnalysis = async () => {
@@ -165,7 +167,7 @@ export default function App() {
     setBusy(true); setError("");
     try {
       const savedSettings = await saveSettings();
-      const response = await chrome.runtime.sendMessage({ type: "START_ANALYSIS_JOB", screenshot, settings: savedSettings });
+      const response = await chrome.runtime.sendMessage({ type: "START_ANALYSIS_JOB", screenshot, settings: { ...savedSettings, marketData } });
       if (!response?.ok) throw new Error(response?.error || "Could not start analysis.");
       setJob(response.job as Job); setScreenshot(null); setStatus("Analysis started. It continues in the background if this popup closes.");
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
@@ -205,7 +207,8 @@ export default function App() {
     </CardContent></Card>
     <Card><CardHeader><CardTitle>Vision model</CardTitle><span className="step">02 / ENGINE</span></CardHeader><CardContent><Field label="AI provider"><select value={settings.aiModel} onChange={e => updateSetting("aiModel", e.target.value)}>{models.map(group=><optgroup label={group.group} key={group.group}>{group.options.map(([value,label])=><option value={value} key={value}>{label}</option>)}</optgroup>)}</select></Field><p className="helper">Provider credentials stay on the server. Model availability depends on provider access and usage limits.</p></CardContent></Card>
     <Card><CardHeader><CardTitle>Chart capture</CardTitle><span className="step">03 / INPUT</span></CardHeader><CardContent>
-      {screenshot ? <div className="preview-wrap"><img src={screenshot} alt="Captured Pocket Option chart"/><Button size="sm" variant="ghost" className="preview-remove" onClick={() => setScreenshot(null)}><X size={14}/> Remove</Button></div> : <div className="capture-empty"><Camera size={22}/><strong>Capture the visible chart</strong><span>Only the active browser tab is captured when you request it.</span></div>}
+      {screenshot ? <div className="preview-wrap"><img src={screenshot} alt="Captured Pocket Option chart"/><Button size="sm" variant="ghost" className="preview-remove" onClick={() => { setScreenshot(null); setMarketData(null); setMarketDataDiagnostic(""); }}><X size={14}/> Remove</Button></div> : <div className="capture-empty"><Camera size={22}/><strong>Capture the visible chart</strong><span>Only the active browser tab is captured when you request it.</span></div>}
+      {marketDataDiagnostic && <p className="helper">{marketDataDiagnostic}</p>}
       <div className="button-row"><Button onClick={() => void capture()} disabled={busy || Boolean(job && !terminal(job.status))}><Camera size={15}/>{screenshot ? "Retake chart" : "Capture chart"}</Button><Button variant="primary" onClick={() => void startAnalysis()} disabled={!screenshot || busy || Boolean(job && !terminal(job.status))}><Sparkles size={15}/> Analyze chart</Button></div>
     </CardContent></Card>
     {job && <Card><CardHeader><CardTitle>Analysis progress</CardTitle><Badge>{job.status}</Badge></CardHeader><CardContent><p className="job-stage">{job.stage || job.status}</p><Progress value={job.progress || 0}/><div className="progress-meta"><span>{job.status}</span><strong>{job.progress || 0}%</strong></div>{!terminal(job.status) && <Button variant="danger" size="sm" onClick={() => void cancelAnalysis()} disabled={busy}>Cancel analysis</Button>}</CardContent></Card>}
