@@ -52,7 +52,6 @@ export default function App() {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [newPasswordConfirm, setNewPasswordConfirm] = useState("");
-  const [passwordVisible, setPasswordVisible] = useState(false);
   const configured = Boolean(cfg?.SUPABASE_URL && cfg?.SUPABASE_PUBLISHABLE_KEY && cfg?.WORKER_API_URL);
   const decision = useMemo(() => result?.decision || "WAIT", [result]);
 
