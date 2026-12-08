@@ -257,11 +257,15 @@
     launcher.hidden = true;
     close.addEventListener("click", event => {
       event.stopPropagation();
+      chrome.runtime.sendMessage({ type: "ACK_SIGNAL_NOTIFICATION", jobId: latestJobId }).catch(() => {});
       toast.hidden = true;
       launcher.hidden = false;
       launcher.textContent = decision + " · VIEW SIGNAL";
     });
-    toast.onclick = openPanel;
+    toast.onclick = () => {
+      chrome.runtime.sendMessage({ type: "ACK_SIGNAL_NOTIFICATION", jobId: latestJobId }).catch(() => {});
+      openPanel();
+    };
   }
   function restoreLauncher(saved) {
     if (!saved?.result) return;
@@ -292,24 +296,25 @@
   panel.querySelector(".handle").addEventListener("pointerup", () => drag = null);
   panel.querySelector(".handle").addEventListener("pointercancel", () => drag = null);
 
-  chrome.storage.local.get(["lastAnalysis", "analysisPanelVisible"]).then(data => {
+  chrome.storage.local.get(["lastAnalysis", "analysisPanelVisible"]).then(async data => {
     if (data.lastAnalysis?.result) {
       renderFull(data.lastAnalysis);
       restoreLauncher(data.lastAnalysis);
     }
-    if (data.analysisPanelVisible === true) openPanel();
+    if (data.analysisPanelVisible === true) {
+      openPanel();
+      return;
+    }
+    const pending = await chrome.runtime.sendMessage({ type: "GET_PENDING_SIGNAL_NOTIFICATION" }).catch(() => null);
+    if (pending?.analysis?.result) {
+      latestJobId = pending.analysis.jobId || latestJobId;
+      renderFull(pending.analysis);
+      showNotification(pending.analysis);
+    }
   }).catch(() => {});
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
-    if (changes.lastAnalysis?.newValue?.result) {
-      const saved = changes.lastAnalysis.newValue;
-      renderFull(saved);
-      if (saved.jobId && saved.jobId === latestJobId) return;
-      latestJobId = saved.jobId || null;
-      if (!panel.hidden) return;
-      showNotification(saved);
-    }
     if (changes.analysisPanelVisible?.newValue === false) {
       panel.hidden = true;
       launcher.hidden = false;
