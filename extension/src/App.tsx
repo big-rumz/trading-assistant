@@ -187,7 +187,7 @@ export default function App() {
     try {
       const response = await chrome.runtime.sendMessage({ type: "CAPTURE_CHART" });
       if (!response?.ok) throw new Error(response?.error || "Chart capture failed.");
-      setScreenshot(response.screenshot); setMarketData(response.marketData || { source: "visual", sourceConfidence: 0, candles: [], capturedAt: response.capturedAt || Date.now() }); setMarketDataDiagnostic(response.marketDataDiagnostic || ""); setStatus(response.marketData ? "Chart and structured candle data captured. Review before analysis." : "Chart screenshot captured. The selected model may attempt a visual OHLC fallback in the same request; low-confidence extraction returns WAIT.");
+      setScreenshot(response.screenshot); setMarketData(response.marketData ? { ...response.marketData, capturedAt: response.capturedAt || Date.now() } : { source: "visual", sourceConfidence: 0, candles: [], capturedAt: response.capturedAt || Date.now() }); setMarketDataDiagnostic(response.marketDataDiagnostic || ""); setStatus(response.marketData ? "Chart and structured candle data captured. Review before analysis." : "Chart screenshot captured. The selected model may attempt a visual OHLC fallback in the same request; low-confidence extraction returns WAIT.");
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   const startAnalysis = async () => {
