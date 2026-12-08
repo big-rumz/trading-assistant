@@ -261,7 +261,7 @@
       launcher.hidden = false;
       launcher.textContent = decision + " · VIEW SIGNAL";
     });
-    toast.addEventListener("click", openPanel, { once: true });
+    toast.onclick = openPanel;
   }
   function restoreLauncher(saved) {
     if (!saved?.result) return;
