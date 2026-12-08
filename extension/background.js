@@ -103,12 +103,12 @@ async function restoreSignalExpiry() {
 }
 chrome.runtime.onStartup.addListener(async()=>{
   const stored=await chrome.storage.local.get(["activeJobId"]);
-  if(stored.activeJobId) await chrome.alarms.create(ALARM_PREFIX+stored.activeJobId,{delayInMinutes:0.1,periodInMinutes:0.5});
+  if(stored.activeJobId) await chrome.alarms.create(ALARM_PREFIX+stored.activeJobId,{delayInMinutes:0.5,periodInMinutes:0.5});
   await restoreSignalExpiry();
 });
 chrome.runtime.onInstalled.addListener(async()=>{
   const stored=await chrome.storage.local.get(["activeJobId"]);
-  if(stored.activeJobId) await chrome.alarms.create(ALARM_PREFIX+stored.activeJobId,{delayInMinutes:0.1,periodInMinutes:0.5});
+  if(stored.activeJobId) await chrome.alarms.create(ALARM_PREFIX+stored.activeJobId,{delayInMinutes:0.5,periodInMinutes:0.5});
   await restoreSignalExpiry();
 });
 chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
@@ -120,10 +120,18 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
       const screenshot=await chrome.tabs.captureVisibleTab(tab.windowId,{format:"jpeg",quality:82}); sendResponse({ok:true,screenshot,tabId:tab.id}); return;
     }
     if(message.type==="START_ANALYSIS_JOB"){
+      const existing=await chrome.storage.local.get(["activeJobId","activeJobTabId"]);
+      if(existing.activeJobId){
+        const active=await workerRequest("/api/jobs/"+encodeURIComponent(existing.activeJobId));
+        if(!["COMPLETED","FAILED","CANCELLED"].includes(active.status)){
+          sendResponse({ok:true,job:{...active,jobId:existing.activeJobId},reused:true}); return;
+        }
+        await finishJob(existing.activeJobId,active,existing.activeJobTabId);
+      }
       const tabs=await chrome.tabs.query({active:true,currentWindow:true}); const tab=tabs[0];
       const result=await workerRequest("/api/jobs",{method:"POST",body:JSON.stringify({screenshot:message.screenshot,settings:message.settings})});
       await chrome.storage.local.set({activeJobId:result.jobId,activeJobTabId:tab?.id||null});
-      await chrome.alarms.create(ALARM_PREFIX+result.jobId,{delayInMinutes:0.1,periodInMinutes:0.5});
+      await chrome.alarms.create(ALARM_PREFIX+result.jobId,{delayInMinutes:0.5,periodInMinutes:0.5});
       sendResponse({ok:true,job:result}); return;
     }
     if(message.type==="GET_ANALYSIS_JOB"){

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ReactNode, FormEvent } from "react";
+import type { ReactNode } from "react";
 import { Camera, Check, ChevronDown, CircleAlert, Eye, EyeOff, KeyRound, LoaderCircle, LogOut, Mail, ShieldCheck, Sparkles, X } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Progress } from "./components/ui";
 
@@ -7,9 +7,9 @@ type Decision = "CALL" | "PUT" | "WAIT";
 type Session = { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email?: string } };
 type Analysis = { decision: Decision; confidence: number; reason: string; marketType?: string; recommendedExpiry?: string; payoutGate?: string; modelLabel?: string; model?: string };
 type Job = { jobId: string; status: string; stage?: string; progress?: number; result?: Analysis; error?: string };
-type Settings = { marketType: string; timeframe: string; expiryTime: string; minPayout: number; sensitivity: string; aiModel: string };
+type Settings = { marketType: string; timeframe: string; expiryTime: string; minPayout: number; sensitivity: string; aiModel: string; activeIndicators: string[] };
 const cfg = (globalThis as typeof globalThis & { TRADING_ASSISTANT_CONFIG?: { SUPABASE_URL: string; SUPABASE_PUBLISHABLE_KEY: string; WORKER_API_URL: string } }).TRADING_ASSISTANT_CONFIG;
-const defaults: Settings = { marketType: "REAL", timeframe: "M1", expiryTime: "1m", minPayout: 80, sensitivity: "BALANCED", aiModel: "cloudflare-qwen" };
+const defaults: Settings = { marketType: "REAL", timeframe: "M1", expiryTime: "1m", minPayout: 80, sensitivity: "BALANCED", aiModel: "cloudflare-qwen", activeIndicators: ["RSI", "Bollinger Bands", "MACD", "SMA/EMA"] };
 const models = [
   { group: "Cloudflare Workers AI", options: [["cloudflare-qwen", "Qwen 3.8 27B"], ["cloudflare-gemma", "Gemma 4 26B"]] },
   { group: "Groq", options: [["groq-qwen", "Qwen 3.8 27B · Groq"]] },
