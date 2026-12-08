@@ -41,7 +41,7 @@ function renderResult(result) {
   chrome.runtime.sendMessage({ type: "SHOW_ANALYSIS", result }).catch(() => {});
 }
 async function load() {
-  const stored = await chrome.storage.local.get(["session", "settings", "activeJobId"]);
+  const stored = await chrome.storage.local.get(["session", "settings", "activeJobId", "lastAnalysis"]);
   session = stored.session || null;
   const settings = stored.settings || {};
   for (const [id, key] of [["market","marketType"],["timeframe","timeframe"],["expiry","expiryTime"],["payout","minPayout"],["sensitivity","sensitivity"],["aiModel","aiModel"]]) {
@@ -49,6 +49,7 @@ async function load() {
   }
   activeJobId = stored.activeJobId || null;
   showWorkspace();
+  if (stored.lastAnalysis?.result) renderResult(stored.lastAnalysis.result);
   if (!configured) $("authStatus").textContent = "Configure the Supabase URL, publishable key and Worker API URL in extension/config.js.";
   if (session && activeJobId) { await pollJob(); startPolling(); }
 }
@@ -96,7 +97,6 @@ async function capture() {
     $("retake").classList.remove("hidden");
     $("discard").classList.remove("hidden");
     $("analyze").disabled = false;
-    $("result").classList.add("hidden");
     showStatus("Review the screenshot. Retake or cancel it if the chart is not clear.");
   } catch (error) { showStatus(error.message, true); }
   finally { $("capture").disabled = false; }
@@ -124,8 +124,7 @@ async function beginAnalysis() {
     clearCapture();
     $("jobPanel").classList.remove("hidden");
     $("cancelJob").classList.remove("hidden");
-    $("result").classList.add("hidden");
-    showStatus("The analysis continues on the server if you close this popup.");
+    showStatus("The analysis continues independently. Your previous completed result remains saved.");
     await pollJob();
     startPolling();
   } catch (error) {
@@ -151,6 +150,7 @@ async function pollJob() {
     $("cancelJob").classList.toggle("hidden", terminal);
     if (job.status === "COMPLETED" && job.result) {
       renderResult(job.result);
+      await chrome.storage.local.set({ lastAnalysis: { jobId: job.jobId || activeJobId, result: job.result, savedAt: new Date().toISOString() } });
       showStatus("Analysis complete and signal history saved.");
       if (pollHandle) clearInterval(pollHandle);
       pollHandle = null;
