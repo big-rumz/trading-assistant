@@ -106,7 +106,7 @@ function marketStructure(c:Candle[], volatility:number) {
     if(higherHigh&&higherLow)trend="BULLISH";else if(lowerHigh&&lowerLow)trend="BEARISH";else trend="RANGING";
   }
   const last=c[c.length-1],prevHigh=p.highs.length?c[p.highs[p.highs.length-1]].high:null,prevLow=p.lows.length?c[p.lows[p.lows.length-1]].low:null;
-  const bos=prevHigh!==null&&last.close>prevHigh?"BULLISH":prevLow!==null&&last.close<prevLow?"BEARISH":null;
+  const bos:"BULLISH"|"BEARISH"|null=prevHigh!==null&&last.close>prevHigh?"BULLISH":prevLow!==null&&last.close<prevLow?"BEARISH":null;
   const sweepHigh=prevHigh!==null&&last.high>prevHigh&&last.close<prevHigh;
   const sweepLow=prevLow!==null&&last.low<prevLow&&last.close>prevLow;
   return {trend,bos,sweepHigh,sweepLow,swingHighs:hi,swingLows:lo,pivotCount:p.highs.length+p.lows.length,pivots:p};
@@ -164,7 +164,7 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   const timeframeSeconds:Record<string,number>={S5:5,S15:15,S30:30,M1:60,M3:180,M5:300,M15:900};
   const expirySeconds:Record<string,number>={"30s":30,"1m":60,"2m":120,"3m":180,"5m":300};
   const barSeconds=timeframeSeconds[settings.timeframe]||60,expiry=expirySeconds[settings.expiryTime]||60;
-  const now=Date.now(),hasEntryTimestamp=finite(input.entryTimestamp),entryTime=hasEntryTimestamp?input.entryTimestamp:now;
+  const now=Date.now(),inputEntryTimestamp=finite(input.entryTimestamp)?input.entryTimestamp:null,hasEntryTimestamp=inputEntryTimestamp!==null,entryTime=inputEntryTimestamp??now;
   const expiryTime=finite(input.expiryTimestamp)?input.expiryTimestamp:hasEntryTimestamp?entryTime+expiry*1000:null;
   const developing=input.developingCandle||null;
   const developingAge=developing?Math.max(0,(now-developing.timestamp)/1000):null;
