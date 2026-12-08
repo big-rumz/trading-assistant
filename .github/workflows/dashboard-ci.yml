@@ -21,6 +21,8 @@ jobs:
       - name: Build extension React popup
         working-directory: extension
         run: npm install && npm run build
+      - name: Validate Worker module syntax
+        run: node --input-type=module --check < worker/src/index.js
       - name: Validate extension scripts and manifest
         run: |
           node --check extension/background.js
