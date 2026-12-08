@@ -166,6 +166,48 @@
       } finally { clear.disabled = false; }
     });
   }
+  let outcomeUnlockTimer = null;
+  async function renderOutcomeFeedback(saved, result) {
+    const decision = safeDecision(result);
+    if (!saved?.jobId || !["CALL","PUT"].includes(decision)) return;
+    const expiryRaw = result.expiryTimestamp || result.technicalAnalysis?.expiry?.expiryTimestamp;
+    const expiryAt = expiryRaw ? Date.parse(expiryRaw) : NaN;
+    if (!Number.isFinite(expiryAt)) return;
+    const section = document.createElement("section"); section.className = "outcome";
+    const question = document.createElement("div"); question.className = "outcome-question"; question.textContent = "Was this signal successful?";
+    const actions = document.createElement("div"); actions.className = "outcome-actions"; section.append(question, actions);
+    const history = body.querySelector(".history"); if (history) body.insertBefore(section, history); else body.append(section);
+    if (Date.now() < expiryAt) {
+      question.textContent = "Outcome feedback unlocks after expiry.";
+      const wait = document.createElement("div"); wait.className = "outcome-saved"; wait.textContent = "Please wait until the contract expiry has passed."; actions.append(wait);
+      if (outcomeUnlockTimer) clearTimeout(outcomeUnlockTimer);
+      outcomeUnlockTimer = setTimeout(() => { if (!panel.hidden && latestJobId === saved.jobId) renderFull(saved); }, Math.min(expiryAt - Date.now() + 250, 2147480000));
+      return;
+    }
+    try {
+      const response = await chrome.runtime.sendMessage({type:"GET_SIGNAL_OUTCOME",jobId:saved.jobId});
+      if (!response?.ok) throw new Error(response?.error || "Could not load outcome feedback.");
+      if (response.outcome) {
+        const savedText = document.createElement("div"); savedText.className = "outcome-saved";
+        const labels = {successful:"thumbs up — Successful",unsuccessful:"thumbs down — Unsuccessful",not_traded:"Not traded"};
+        savedText.textContent = "Recorded: " + (labels[response.outcome.outcome] || response.outcome.outcome); actions.append(savedText); return;
+      }
+      const submit = async outcome => {
+        for (const button of actions.querySelectorAll("button")) button.disabled = true;
+        try {
+          const savedOutcome = await chrome.runtime.sendMessage({type:"SUBMIT_SIGNAL_OUTCOME",jobId:saved.jobId,outcome});
+          if (!savedOutcome?.ok) throw new Error(savedOutcome?.error || "Could not save outcome.");
+          const labels = {successful:"Successful",unsuccessful:"Unsuccessful",not_traded:"Not traded"};
+          actions.replaceChildren(); const confirmation = document.createElement("div"); confirmation.className = "outcome-saved";
+          confirmation.textContent = "Recorded: " + labels[savedOutcome.outcome?.outcome || outcome]; actions.append(confirmation);
+        } catch (error) { question.textContent = error.message || "Could not save outcome."; for (const button of actions.querySelectorAll("button")) button.disabled = false; }
+      };
+      const good = document.createElement("button"); good.className = "outcome-button"; good.type = "button"; good.textContent = "👍 Successful"; good.addEventListener("click",()=>void submit("successful"));
+      const bad = document.createElement("button"); bad.className = "outcome-button"; bad.type = "button"; bad.textContent = "👎 Unsuccessful"; bad.addEventListener("click",()=>void submit("unsuccessful"));
+      const skip = document.createElement("button"); skip.className = "outcome-skip"; skip.type = "button"; skip.textContent = "Not traded"; skip.addEventListener("click",()=>void submit("not_traded"));
+      actions.append(good,bad,skip);
+    } catch (error) { const message = document.createElement("div"); message.className = "outcome-saved"; message.textContent = error.message || "Outcome feedback is unavailable."; actions.append(message); }
+  }
   async function loadHistory(showAll = false) {
     const section = body.querySelector(".history");
     if (!section) return;
