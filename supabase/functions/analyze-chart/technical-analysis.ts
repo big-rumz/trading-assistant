@@ -127,8 +127,8 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   const timeframeSeconds:Record<string,number>={S5:5,S15:15,S30:30,M1:60,M3:180,M5:300,M15:900};
   const expirySeconds:Record<string,number>={"30s":30,"1m":60,"2m":120,"3m":180,"5m":300};
   const barSeconds=timeframeSeconds[settings.timeframe]||60,expiry=expirySeconds[settings.expiryTime]||60;
-  const now=Date.now(),entryTime=finite(input.entryTimestamp)?input.entryTimestamp:now;
-  const expiryTime=finite(input.expiryTimestamp)?input.expiryTimestamp:entryTime+expiry*1000;
+  const now=Date.now(),hasEntryTimestamp=finite(input.entryTimestamp),entryTime=hasEntryTimestamp?input.entryTimestamp:now;
+  const expiryTime=finite(input.expiryTimestamp)?input.expiryTimestamp:hasEntryTimestamp?entryTime+expiry*1000:null;
   const developing=input.developingCandle||null;
   const developingAge=developing?Math.max(0,(now-developing.timestamp)/1000):null;
   const lateCandle=developingAge!==null&&developingAge>barSeconds*.8;
@@ -152,7 +152,7 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
     patterns,marketStructure:{trend:structure.trend,bos:structure.bos,sweepHigh:structure.sweepHigh,sweepLow:structure.sweepLow,swingHighs:structure.swingHighs,swingLows:structure.swingLows},
     supportResistance:levels,momentum:{rsi:momentumRsi===null?null:Number(momentumRsi.toFixed(2)),ema9:Number(fast[fast.length-1].toPrecision(8)),ema21:Number(slow[slow.length-1].toPrecision(8)),direction:rsiDirection},
     volatility:{atr:atrValue,rangeRatio:volatilityRatio===null?null:Number(volatilityRatio.toFixed(2)),regime:volatilityRatio!==null&&volatilityRatio>2?"EXPANSION":structure.trend==="RANGING"?"CONTRACTION_OR_RANGE":"NORMAL"},
-    expiry:{timeframe:settings.timeframe,expiryTime:settings.expiryTime,entryTimestamp:entryTime,expiryTimestamp:expiryTime,lateCandle,entryPrice:finite(input.entryPrice)?input.entryPrice:null,entryPriceSource:finite(input.entryPrice)?"platform_quote":null},
+    expiry:{timeframe:settings.timeframe,expiryTime:settings.expiryTime,entryTimestamp:hasEntryTimestamp?entryTime:null,expiryTimestamp:expiryTime,lateCandle,entryPrice:finite(input.entryPrice)?input.entryPrice:null,entryPriceSource:finite(input.entryPrice)?"platform_quote":null},
     riskFlags:flags
   };
 }
