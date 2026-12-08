@@ -33,6 +33,31 @@ function atr(c: Candle[], period=14): number | null {
   for(let i=1;i<c.length;i++) ranges.push(Math.max(c[i].high-c[i].low,Math.abs(c[i].high-c[i-1].close),Math.abs(c[i].low-c[i-1].close)));
   return mean(ranges.slice(-period));
 }
+function macd(values: number[]) {
+  if (values.length < 35) return null;
+  const fast = ema(values, 12), slow = ema(values, 26);
+  const line = values.map((_, i) => fast[i] - slow[i]);
+  const signal = ema(line, 9), i = values.length - 1;
+  return { line: line[i], signal: signal[i], histogram: line[i] - signal[i] };
+}
+function fairValueGaps(c: Candle[]) {
+  const gaps: { direction: string; low: number; high: number; index: number }[] = [];
+  for (let i = Math.max(2, c.length - 12); i < c.length; i++) {
+    if (c[i].low > c[i - 2].high) gaps.push({ direction: "BULLISH", low: c[i - 2].high, high: c[i].low, index: i });
+    if (c[i].high < c[i - 2].low) gaps.push({ direction: "BEARISH", low: c[i].high, high: c[i - 2].low, index: i });
+  }
+  return gaps.slice(-4);
+}
+function orderBlockCandidate(c: Candle[], atrValue: number | null, bos: string | null) {
+  if (!atrValue || !bos) return null;
+  const last = c[c.length - 1], range = last.high - last.low, body = Math.abs(last.close - last.open);
+  if (range < atrValue * 1.35 || body / Math.max(range, Number.EPSILON) < 0.65) return null;
+  const opposite = bos === "BULLISH" ? (x: Candle) => x.close < x.open : (x: Candle) => x.close > x.open;
+  for (let i = c.length - 2; i >= Math.max(0, c.length - 7); i--) {
+    if (opposite(c[i])) return { direction: bos, low: c[i].low, high: c[i].high, basis: "last opposing candle before displacement", candidateOnly: true };
+  }
+  return null;
+}
 function candlePattern(c: Candle[]): Pattern[] {
   const out:Pattern[]=[];
   if(c.length<3)return out;
@@ -101,6 +126,8 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   const atrValue=atr(clean),fast=ema(closes,9),slow=ema(closes,21),momentumRsi=rsi(closes);
   const patterns=candlePattern(clean),structure=marketStructure(clean,atrValue||0);
   const levels=nearestLevels(clean,structure.pivots,last.close,atrValue||0);
+  const gaps=fairValueGaps(clean),orderBlock=orderBlockCandidate(clean,atrValue,structure.bos);
+  const macdValue=macd(closes);
   const recentRanges=clean.slice(-20).map(x=>x.high-x.low),baseRange=mean(clean.slice(-60,-20).map(x=>x.high-x.low));
   const currentRange=last.high-last.low,volatilityRatio=baseRange>0?currentRange/baseRange:null;
   const candleBody=Math.abs(last.close-last.open),bodyRatio=currentRange?candleBody/currentRange:0;
@@ -149,8 +176,8 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
     technicalConfidence:normalizedConfidence,source:input.source,sourceConfidence:confidence,
     candleCount:clean.length,latestCandle:{timestamp:last.timestamp,open:last.open,high:last.high,low:last.low,close:last.close,bodyRatio:Number(bodyRatio.toFixed(3))},
     developingCandle:developing?{timestamp:developing.timestamp,open:developing.open,high:developing.high,low:developing.low,close:developing.close,provisional:true}:null,
-    patterns,marketStructure:{trend:structure.trend,bos:structure.bos,sweepHigh:structure.sweepHigh,sweepLow:structure.sweepLow,swingHighs:structure.swingHighs,swingLows:structure.swingLows},
-    supportResistance:levels,momentum:{rsi:momentumRsi===null?null:Number(momentumRsi.toFixed(2)),ema9:Number(fast[fast.length-1].toPrecision(8)),ema21:Number(slow[slow.length-1].toPrecision(8)),direction:rsiDirection},
+    patterns,marketStructure:{trend:structure.trend,bos:structure.bos,choch:structure.bos==="BULLISH"&&structure.trend==="BEARISH"?"BULLISH":structure.bos==="BEARISH"&&structure.trend==="BULLISH"?"BEARISH":null,sweepHigh:structure.sweepHigh,sweepLow:structure.sweepLow,swingHighs:structure.swingHighs,swingLows:structure.swingLows},
+    supportResistance:levels,smc:{fairValueGaps:gaps,orderBlockCandidate:orderBlock},momentum:{rsi:momentumRsi===null?null:Number(momentumRsi.toFixed(2)),ema9:Number(fast[fast.length-1].toPrecision(8)),ema21:Number(slow[slow.length-1].toPrecision(8)),macd:macdValue?{line:Number(macdValue.line.toPrecision(8)),signal:Number(macdValue.signal.toPrecision(8)),histogram:Number(macdValue.histogram.toPrecision(8))}:null,direction:rsiDirection},
     volatility:{atr:atrValue,rangeRatio:volatilityRatio===null?null:Number(volatilityRatio.toFixed(2)),regime:volatilityRatio!==null&&volatilityRatio>2?"EXPANSION":structure.trend==="RANGING"?"CONTRACTION_OR_RANGE":"NORMAL"},
     expiry:{timeframe:settings.timeframe,expiryTime:settings.expiryTime,entryTimestamp:hasEntryTimestamp?entryTime:null,expiryTimestamp:expiryTime,lateCandle,entryPrice:finite(input.entryPrice)?input.entryPrice:null,entryPriceSource:finite(input.entryPrice)?"platform_quote":null},
     riskFlags:flags
