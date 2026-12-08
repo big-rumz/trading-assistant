@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { ArrowUpRight, BookOpen, CheckCircle2, Chrome, Download, FileArchive, LogOut, Mail, MonitorDown, RefreshCw, ShieldCheck, Smartphone, Sparkles, Trash2, UserRound, KeyRound, AlertCircle } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 
@@ -44,7 +45,7 @@ export default function App() {
     finally{setRefreshing(false);}
   };
   useEffect(()=>{if(session)void loadAccount();},[session?.user?.id]);
-  const authenticate=async(e:React.FormEvent)=>{
+  const authenticate=async(e:FormEvent)=>{
     e.preventDefault();if(!supabase)return;setBusy(true);setError("");setStatus("");
     try{
       if(authMode==="signin"){const {error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;setStatus("Signed in successfully.");}
