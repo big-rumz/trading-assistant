@@ -96,12 +96,13 @@ async function getHistoricalEvidence(env, job) {
   const asset = settings.marketData?.symbol || null;
   let query = "/rest/v1/performance_signal_records?user_id=eq." + encodeURIComponent(job.user_id) +
     "&market_type=eq." + encodeURIComponent(settings.marketType || "REAL") +
-    "&timeframe=eq." + encodeURIComponent(settings.timeframe || "M1");
+    "&timeframe=eq." + encodeURIComponent(settings.timeframe || "M1") +
+    "&expiry_time=eq." + encodeURIComponent(settings.expiryTime || "1m");
   if (asset) query += "&asset=eq." + encodeURIComponent(asset);
   query += "&select=decision,technical_snapshot,performance_signal_outcomes(outcome,source)&order=created_at.desc&limit=300";
   const response = await fetch(supabaseUrl(env, query), { headers: adminHeaders(env), signal: AbortSignal.timeout(10000) });
   const rows = await readJson(response);
-  const summary = { scope: "personal", marketType: settings.marketType || "REAL", timeframe: settings.timeframe || "M1", asset: asset || "ALL_ASSETS", minimumSampleForRate: 30, directions: {}, patternGroups: [] };
+  const summary = { scope: "personal", marketType: settings.marketType || "REAL", timeframe: settings.timeframe || "M1", expiryTime: settings.expiryTime || "1m", asset: asset || "ALL_ASSETS", minimumSampleForRate: 30, directions: {}, patternGroups: [] };
   const groups = new Map();
   for (const decision of ["CALL", "PUT"]) {
     const counts = { selfReported: { successful: 0, unsuccessful: 0 }, verified: { successful: 0, unsuccessful: 0 } };
