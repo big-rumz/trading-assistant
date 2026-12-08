@@ -69,6 +69,7 @@
     toast.hidden = true;
     launcher.hidden = true;
     chrome.storage.local.set({ analysisPanelVisible: true }).catch(() => {});
+    loadHistory(false);
   }
   function closePanel() {
     panel.hidden = true;
@@ -117,7 +118,91 @@
     note.className = "panel-note";
     note.textContent = "Confidence is not win probability. Verify independently. Trade Assist does not place trades.";
     body.append(tag, heading, confidence, reason, divider, meta, model, savedAt, note);
+    const history = document.createElement("section");
+    history.className = "history";
+    history.innerHTML = '<div class="history-head"><span class="history-title">SIGNAL HISTORY</span><button class="history-button see-all" type="button">See all</button></div><div class="history-list"><div class="history-empty">Loading recent signals…</div></div>';
+    const clear = document.createElement("button");
+    clear.className = "history-button clear-history";
+    clear.type = "button";
+    clear.textContent = "Clear history";
+    clear.style.marginTop = "9px";
+    history.append(clear);
+    body.append(history);
+    history.querySelector(".see-all").addEventListener("click", () => {
+      const expanded = history.querySelector(".see-all").dataset.expanded === "true";
+      loadHistory(!expanded);
+    });
+    clear.addEventListener("click", async () => {
+      if (!confirm("Permanently delete all saved signals?")) return;
+      clear.disabled = true;
+      try {
+        await chrome.runtime.sendMessage({ type: "CLEAR_SIGNAL_HISTORY" });
+        await loadHistory(false);
+      } catch (error) {
+        history.querySelector(".history-list").textContent = error.message || "Could not clear history.";
+      } finally { clear.disabled = false; }
+    });
   }
+  async function loadHistory(showAll = false) {
+    const section = body.querySelector(".history");
+    if (!section) return;
+    const list = section.querySelector(".history-list");
+    const toggle = section.querySelector(".see-all");
+    list.innerHTML = '<div class="history-empty">Loading signals…</div>';
+    try {
+      const response = await chrome.runtime.sendMessage({ type: "GET_SIGNAL_HISTORY", limit: showAll ? 100 : 3 });
+      if (!response?.ok) throw new Error(response?.error || "Could not load signal history.");
+      const signals = response.signals || [];
+      list.replaceChildren();
+      if (!signals.length) {
+        const empty = document.createElement("div");
+        empty.className = "history-empty";
+        empty.textContent = "No saved signals in the last 24 hours.";
+        list.append(empty);
+      } else {
+        for (const signal of signals) {
+          const row = document.createElement("div");
+          row.className = "history-row";
+          const decision = document.createElement("strong");
+          decision.className = "history-side " + safeDecision(signal);
+          decision.textContent = safeDecision(signal);
+          const copy = document.createElement("div");
+          copy.className = "history-copy";
+          const title = document.createElement("strong");
+          title.textContent = (signal.market_type || "MARKET") + " · " + Math.round(Number(signal.confidence) || 0) + "%";
+          const reason = document.createElement("p");
+          reason.textContent = signal.reason || "No explanation available.";
+          const time = document.createElement("small");
+          time.className = "history-time";
+          time.textContent = new Date(signal.created_at).toLocaleString();
+          copy.append(title, reason, time);
+          const remove = document.createElement("button");
+          remove.className = "history-delete";
+          remove.type = "button";
+          remove.setAttribute("aria-label", "Delete signal");
+          remove.textContent = "×";
+          remove.addEventListener("click", async () => {
+            remove.disabled = true;
+            try {
+              await chrome.runtime.sendMessage({ type: "DELETE_SIGNAL", signalId: signal.id });
+              await loadHistory(showAll);
+            } catch (error) {
+              remove.disabled = false;
+              reason.textContent = error.message || "Could not delete signal.";
+            }
+          });
+          row.append(decision, copy, remove);
+          list.append(row);
+        }
+      }
+      toggle.dataset.expanded = showAll ? "true" : "false";
+      toggle.textContent = showAll ? "Show fewer" : "See all";
+      section.querySelector(".clear-history").hidden = signals.length === 0;
+    } catch (error) {
+      list.textContent = error.message || "Could not load signal history.";
+    }
+  }
+
   function showNotification(saved) {
     const result = saved?.result || saved;
     if (!result) return;
