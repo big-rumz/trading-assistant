@@ -150,6 +150,7 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   for(const p of patterns)add(p.direction==="NEUTRAL"?null:p.direction,p.strength);
   const rsiDirection=momentumRsi===null?null:momentumRsi>=55&&momentumRsi<=75?"BULLISH":momentumRsi<=45&&momentumRsi>=25?"BEARISH":null;
   add(rsiDirection,1);
+  add(macdValue ? (macdValue.histogram>0?"BULLISH":macdValue.histogram<0?"BEARISH":null) : null,1);
   const winner=directionScores.BULLISH>directionScores.BEARISH?"BULLISH":directionScores.BEARISH>directionScores.BULLISH?"BEARISH":"NEUTRAL";
   if(higherTimeframeContext.trend!=="UNAVAILABLE"&&higherTimeframeContext.trend!=="SIDEWAYS")higherTimeframeContext.aligned=higherTimeframeContext.trend===winner;
   const margin=Math.abs(directionScores.BULLISH-directionScores.BEARISH);
@@ -172,6 +173,12 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   if(lateCandle)flags.push("LATE_CANDLE_ENTRY_WINDOW");
   if(expiry<barSeconds*.5)flags.push("EXPIRY_SHORTER_THAN_CHART_CONTEXT");
   if(!finite(input.entryPrice))flags.push("PLATFORM_ENTRY_QUOTE_UNAVAILABLE");
+  const entryDisplacementAtr=finite(input.entryPrice)&&atrValue?Math.abs(input.entryPrice-last.close)/atrValue:null;
+  if(entryDisplacementAtr!==null&&entryDisplacementAtr>.75)flags.push("ENTRY_PRICE_DISPLACED_FROM_LAST_COMPLETED_CANDLE");
+  const expectedMoveRange=atrValue?atrValue*Math.sqrt(expiry/barSeconds):null;
+  const opposingType=winner==="BULLISH"?"resistance":winner==="BEARISH"?"support":null;
+  const opposingLevel=opposingType&&finite(input.entryPrice)?levels.find(l=>l.type===opposingType&&Math.abs(l.price-input.entryPrice)<=(expectedMoveRange||0)*.35):null;
+  if(opposingLevel)flags.push("OPPOSING_REACTION_ZONE_CLOSE_TO_ENTRY");
   const enoughEvidence=margin>=2&&total>=4&&winner!=="NEUTRAL";
   const dataUsable=input.source==="platform"||(input.source==="visual"&&confidence>=.85);
   const timingUsable=!lateCandle&&expiry>=barSeconds*.5;
@@ -190,7 +197,7 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
     higherTimeframeContext,
     supportResistance:levels,smc:{fairValueGaps:gaps,orderBlockCandidate:orderBlock},momentum:{rsi:momentumRsi===null?null:Number(momentumRsi.toFixed(2)),ema9:Number(fast[fast.length-1].toPrecision(8)),ema21:Number(slow[slow.length-1].toPrecision(8)),macd:macdValue?{line:Number(macdValue.line.toPrecision(8)),signal:Number(macdValue.signal.toPrecision(8)),histogram:Number(macdValue.histogram.toPrecision(8))}:null,direction:rsiDirection},
     volatility:{atr:atrValue,rangeRatio:volatilityRatio===null?null:Number(volatilityRatio.toFixed(2)),regime:volatilityRatio!==null&&volatilityRatio>2?"EXPANSION":structure.trend==="RANGING"?"CONTRACTION_OR_RANGE":"NORMAL"},
-    expiry:{timeframe:settings.timeframe,expiryTime:settings.expiryTime,entryTimestamp:hasEntryTimestamp?entryTime:null,expiryTimestamp:expiryTime,lateCandle,entryPrice:finite(input.entryPrice)?input.entryPrice:null,entryPriceSource:finite(input.entryPrice)?"platform_quote":null},
+    expiry:{timeframe:settings.timeframe,expiryTime:settings.expiryTime,entryTimestamp:hasEntryTimestamp?entryTime:null,expiryTimestamp:expiryTime,lateCandle,expectedMoveRange,entryDisplacementAtr,entryPrice:finite(input.entryPrice)?input.entryPrice:null,entryPriceSource:finite(input.entryPrice)?"platform_quote":null},
     riskFlags:flags
   };
 }
