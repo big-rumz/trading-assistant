@@ -48,7 +48,14 @@ async function load() {
   }
   activeJobId = stored.activeJobId || null;
   showWorkspace();
-  if (stored.lastAnalysis?.result) renderResult(stored.lastAnalysis.result);
+  if (stored.lastAnalysis?.result) {
+    const savedAt = Date.parse(stored.lastAnalysis.savedAt || "");
+    if (!Number.isFinite(savedAt) || Date.now() - savedAt >= 24 * 60 * 60 * 1000) {
+      await chrome.storage.local.remove(["lastAnalysis", "pendingSignalNotification"]);
+    } else {
+      renderResult(stored.lastAnalysis.result);
+    }
+  }
   if (!configured) $("authStatus").textContent = "Configure the Supabase URL, publishable key and Worker API URL in extension/config.js.";
   if (session && activeJobId) { await pollJob(); startPolling(); }
 }
