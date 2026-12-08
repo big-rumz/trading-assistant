@@ -131,7 +131,7 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   if(higherCandles.length>=30&&higherCandles.every((x,i)=>[x.timestamp,x.open,x.high,x.low,x.close].every(finite)&&x.high>=Math.max(x.open,x.close)&&x.low<=Math.min(x.open,x.close)&&x.high>=x.low&&(i===0||x.timestamp>higherCandles[i-1].timestamp))){
     const htfCloses=higherCandles.map(x=>x.close),htfFast=ema(htfCloses,9),htfSlow=ema(htfCloses,21);
     const htfTrend=htfFast[htfFast.length-1]>htfSlow[htfSlow.length-1]?"BULLISH":htfFast[htfFast.length-1]<htfSlow[htfSlow.length-1]?"BEARISH":"SIDEWAYS";
-    higherTimeframeContext={timeframe:input.higherTimeframe||null,trend:htfTrend,aligned:htfTrend==="SIDEWAYS"?null:htfTrend===winner,candleCount:higherCandles.length};
+    higherTimeframeContext={timeframe:input.higherTimeframe||null,trend:htfTrend,aligned:null,candleCount:higherCandles.length};
   }
   const patterns=candlePattern(clean),structure=marketStructure(clean,atrValue||0);
   const levels=nearestLevels(clean,structure.pivots,last.close,atrValue||0);
@@ -151,6 +151,7 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   const rsiDirection=momentumRsi===null?null:momentumRsi>=55&&momentumRsi<=75?"BULLISH":momentumRsi<=45&&momentumRsi>=25?"BEARISH":null;
   add(rsiDirection,1);
   const winner=directionScores.BULLISH>directionScores.BEARISH?"BULLISH":directionScores.BEARISH>directionScores.BULLISH?"BEARISH":"NEUTRAL";
+  if(higherTimeframeContext.trend!=="UNAVAILABLE"&&higherTimeframeContext.trend!=="SIDEWAYS")higherTimeframeContext.aligned=higherTimeframeContext.trend===winner;
   const margin=Math.abs(directionScores.BULLISH-directionScores.BEARISH);
   const total=Math.max(directionScores.BULLISH,directionScores.BEARISH);
   const nearLevel=levels.find(l=>l.distance<=Math.max((atrValue||0)*.35,Number.EPSILON));
