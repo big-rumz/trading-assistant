@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { analyzeTechnicalData, type MarketData } from "./technical-analysis.ts";
 
 const MODELS: Record<string, { provider: string; model: string; label: string }> = {
   "cloudflare-qwen": { provider: "cloudflare", model: "@cf/qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Cloudflare)" },
@@ -124,6 +125,10 @@ Deno.serve(async (req: Request) => {
   const indicators = Array.isArray(s.activeIndicators)
     ? s.activeIndicators.filter((x): x is string => typeof x === "string").slice(0, 12)
     : [];
+  const marketData = record(s.marketData) ? s.marketData as unknown as MarketData : null;
+  const technicalAnalysis = marketData
+    ? analyzeTechnicalData(marketData, { timeframe: String(timeframe), expiryTime: String(expiry) })
+    : { status: "UNAVAILABLE", usable: false, decision: "WAIT", reason: "Reliable structured candle data was not supplied.", riskFlags: ["STRUCTURED_CANDLE_DATA_UNAVAILABLE"] };
   if (market !== "REAL" && market !== "OTC") return reply({ error: "marketType must be REAL or OTC." }, 400);
   if (typeof timeframe !== "string" || !TIMEFRAMES.has(timeframe)) return reply({ error: "Unsupported timeframe." }, 400);
   if (typeof expiry !== "string" || !EXPIRIES.has(expiry)) return reply({ error: "Unsupported expiryTime." }, 400);
@@ -134,6 +139,10 @@ Deno.serve(async (req: Request) => {
     "You are a cautious technical-chart image analyst. Analyze only what is visible; never invent prices, candles, indicators or payout values.",
     "Market mode: " + market + ". Treat REAL and OTC as distinct markets. Do not assume OTC prices correspond to an external exchange.",
     "Requested timeframe: " + timeframe + ". Expiry: " + expiry + ". Minimum payout: " + payout + "%. Sensitivity: " + sensitivity + ". Indicators selected: " + indicators.join(", "),
+    "This is fixed-expiry directional analysis, not a spot-Forex hold-until-target trade. Prioritize immediate candle behaviour and whether price can finish on the correct side of the actual contract entry quote at expiry. Higher-timeframe trend and SMC-style structure are context only.",
+    "Never treat an unfinished candle as closed. Distinguish observed OHLC from provisional developing-candle values. Treat support/resistance as reaction zones and SMC labels as price-action interpretations, not proof of institutional orders.",
+    "Deterministic technical evidence (JSON): " + JSON.stringify(technicalAnalysis),
+    "If deterministic candle data is unavailable, unreliable, insufficient, late for the selected expiry, or the engine returns WAIT, the final decision must be WAIT. If the engine has a directional decision, do not return the opposite direction; return WAIT when AI interpretation conflicts.",
     "If the chart is blurry, cropped, obstructed, lacks enough candle history or is ambiguous, return WAIT.",
     "Return ONLY JSON with keys: decision (CALL|PUT|WAIT), confidence (0-100), recommendedExpiry (30s|1m|2m|3m|5m), detectedPayout (number or null), reason (string), chartQuality (GOOD|LIMITED|POOR), trend (BULLISH|BEARISH|SIDEWAYS|UNCLEAR), riskFlags (string array).",
     "Confidence measures confidence in visual interpretation/setup quality, NOT probability of winning. Never promise profit. If payout is not clearly legible use null."
@@ -259,16 +268,25 @@ Deno.serve(async (req: Request) => {
   // If payout cannot be read, eligibility is unverified and the only safe result is WAIT.
   const payoutEligible = detectedPayout !== null && detectedPayout >= payout;
   const payoutGate = detectedPayout === null ? "UNKNOWN" : payoutEligible ? "PASS" : "FAIL";
-  const finalDecision = quality === "POOR" || !payoutEligible ? "WAIT" : decision;
+  const technicalDirection = technicalAnalysis.decision;
+  const technicalGatePass = technicalAnalysis.usable === true &&
+    (technicalDirection === "CALL" || technicalDirection === "PUT") && decision === technicalDirection;
+  const finalDecision = quality === "POOR" || !payoutEligible || !technicalGatePass ? "WAIT" : decision;
   const finalReason = !payoutEligible
     ? detectedPayout === null
       ? reason + " Payout could not be verified against the " + payout + "% minimum, so the result is WAIT."
       : reason + " Detected payout " + detectedPayout + "% is below the configured " + payout + "% minimum, so the result is WAIT."
-    : quality === "POOR" ? reason + " Chart quality is poor, so the result is WAIT." : reason;
+    : quality === "POOR" ? reason + " Chart quality is poor, so the result is WAIT."
+    : !technicalGatePass ? reason + " Deterministic technical validation did not confirm the same direction with reliable candle and expiry evidence, so the result is WAIT."
+    : reason;
   const riskFlags = Array.isArray(parsed.riskFlags)
     ? parsed.riskFlags.filter((x) => typeof x === "string").slice(0, 8)
     : [];
   if (!payoutEligible) riskFlags.push(payoutGate === "UNKNOWN" ? "PAYOUT_NOT_VERIFIED" : "PAYOUT_BELOW_MINIMUM");
+  if (!technicalGatePass) riskFlags.push("TECHNICAL_VALIDATION_NOT_PASSED");
+  for (const flag of (Array.isArray(technicalAnalysis.riskFlags) ? technicalAnalysis.riskFlags : [])) {
+    if (typeof flag === "string" && riskFlags.length < 10 && !riskFlags.includes(flag)) riskFlags.push(flag);
+  }
 
   return reply({
     decision: finalDecision,
@@ -279,6 +297,11 @@ Deno.serve(async (req: Request) => {
     reason: finalReason,
     chartQuality: quality,
     trend: parsed.trend ?? "UNCLEAR",
+    technicalAnalysis,
+    entryPrice: technicalAnalysis?.expiry?.entryPrice ?? null,
+    entryPriceSource: technicalAnalysis?.expiry?.entryPriceSource ?? null,
+    entryTimestamp: technicalAnalysis?.expiry?.entryTimestamp ? new Date(technicalAnalysis.expiry.entryTimestamp).toISOString() : null,
+    expiryTimestamp: technicalAnalysis?.expiry?.expiryTimestamp ? new Date(technicalAnalysis.expiry.expiryTimestamp).toISOString() : null,
     riskFlags: riskFlags.slice(0, 10),
     marketType: market,
     model: selectedModel.model,
