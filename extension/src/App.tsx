@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode, FormEvent } from "react";
-import { Activity, ArrowUpRight, Camera, Check, ChevronDown, CircleAlert, Eye, EyeOff, KeyRound, LoaderCircle, LogOut, Mail, RotateCcw, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Progress, Separator } from "./components/ui";
+import { Camera, Check, ChevronDown, CircleAlert, Eye, EyeOff, KeyRound, LoaderCircle, LogOut, Mail, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Progress } from "./components/ui";
 
 type Decision = "CALL" | "PUT" | "WAIT";
 type Session = { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email?: string } };
@@ -57,7 +57,7 @@ export default function App() {
   const decision = useMemo(() => result?.decision || "WAIT", [result]);
 
   const load = useCallback(async () => {
-    const stored = await chrome.storage.local.get(["session", "settings", "lastAnalysis", "activeJobId"]);
+    const stored = await chrome.storage.local.get(null) as Record<string, any>;
     if (stored.settings) setSettings({ ...defaults, ...stored.settings });
     if (stored.session) {
       try {
@@ -112,6 +112,7 @@ export default function App() {
         setStatus("Password reset email requested. Follow the secure link sent to your inbox.");
       } else {
         if (password.length < 8) throw new Error("Use a password with at least 8 characters.");
+        if (authMode === "signup" && password !== confirmPassword) throw new Error("The passwords do not match.");
         const data = authMode === "signup"
           ? await authRequest("/auth/v1/signup", { email: email.trim(), password })
           : await authRequest("/auth/v1/token?grant_type=password", { email: email.trim(), password });
@@ -183,6 +184,7 @@ export default function App() {
       <CardContent><form onSubmit={e => { e.preventDefault(); void authenticate(); }}>
         <Field label="Email address"><Input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" /></Field>
         {authMode !== "forgot" && <Field label="Password"><div className="password-wrap"><Input type={showPassword ? "text" : "password"} autoComplete={authMode === "signup" ? "new-password" : "current-password"} required minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters" /><button type="button" className="icon-button" onClick={() => setShowPassword(v => !v)} aria-label="Toggle password visibility">{showPassword ? <EyeOff size={15}/> : <Eye size={15}/>}</button></div></Field>}
+        {authMode === "signup" && <Field label="Confirm password"><Input type={showPassword ? "text" : "password"} autoComplete="new-password" required minLength={8} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Enter password again" /></Field>}
         <Button type="submit" variant="primary" className="full" disabled={busy}>{busy ? <LoaderCircle className="spin" size={16}/> : authMode === "forgot" ? <Mail size={16}/> : <ShieldCheck size={16}/>} {authMode === "signup" ? "Create account" : authMode === "forgot" ? "Send reset email" : "Sign in"}</Button>
       </form>
       <div className="auth-links">{authMode === "signin" ? <><button onClick={() => setAuthMode("signup")}>Create an account</button><button onClick={requestPasswordReset}>Forgot password?</button></> : <button onClick={() => { setAuthMode("signin"); setError(""); }}>Back to sign in</button>}</div>

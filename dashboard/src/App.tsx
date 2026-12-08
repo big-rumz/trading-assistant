@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { ArrowUpRight, BookOpen, CheckCircle2, Chrome, Download, FileArchive, LogOut, Mail, MonitorDown, RefreshCw, ShieldCheck, Smartphone, Sparkles, Trash2, UserRound, KeyRound, AlertCircle } from "lucide-react";
+import { ArrowUpRight, BookOpen, CheckCircle2, Chrome, Download, FileArchive, LogOut, MonitorDown, RefreshCw, ShieldCheck, Smartphone, Sparkles, Trash2, UserRound, AlertCircle } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 
 const extensionZip = "https://github.com/big-rumz/trading-assistant/releases/download/extension-latest/trading-assistant-extension.zip";
@@ -17,7 +17,6 @@ export default function App() {
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
   const [signals,setSignals] = useState<Signal[]>([]);
-  const [profile,setProfile] = useState("");
   const [profileDraft,setProfileDraft] = useState("");
   const [refreshing,setRefreshing] = useState(false);
   const recovery = useMemo(()=>new URLSearchParams(window.location.search).get("type")==="recovery",[]);
@@ -39,7 +38,6 @@ export default function App() {
       if(history.error)throw history.error;
       if(profileResult.error)throw profileResult.error;
       setSignals((history.data||[]) as Signal[]);
-      setProfile(profileResult.data?.display_name||"");
       setProfileDraft(profileResult.data?.display_name||"");
     }catch(e){setError(e instanceof Error?e.message:"Could not load account data.");}
     finally{setRefreshing(false);}
@@ -57,7 +55,7 @@ export default function App() {
   const signOut=async()=>{if(!supabase)return;await supabase.auth.signOut();setSignals([]);setStatus("You have signed out.");};
   const saveProfile=async()=>{
     if(!supabase||!session)return;setBusy(true);setError("");
-    try{const {error}=await supabase.from("profiles").upsert({id:session.user.id,display_name:profileDraft,updated_at:new Date().toISOString()});if(error)throw error;setProfile(profileDraft);setStatus("Profile saved.");}
+    try{const {error}=await supabase.from("profiles").upsert({id:session.user.id,display_name:profileDraft,updated_at:new Date().toISOString()});if(error)throw error;setStatus("Profile saved.");}
     catch(e){setError(e instanceof Error?e.message:"Could not save profile.");}finally{setBusy(false);}
   };
   const deleteSignal=async(id:string)=>{
