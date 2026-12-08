@@ -107,6 +107,30 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [job?.jobId, job?.status, poll]);
 
+  useEffect(() => {
+    if (!result || !resultJobId || !["CALL", "PUT"].includes(result.decision)) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    const checkOutcome = async () => {
+      const expiry = Date.parse(result.expiryTimestamp || result.technicalAnalysis?.expiry?.expiryTimestamp || "");
+      if (!Number.isFinite(expiry)) return;
+      if (Date.now() < expiry) { timer = window.setTimeout(checkOutcome, Math.min(expiry - Date.now() + 250, 2147480000)); return; }
+      setOutcomeReady(true);
+      const response = await chrome.runtime.sendMessage({ type: "GET_SIGNAL_OUTCOME", jobId: resultJobId });
+      if (!cancelled && response?.ok) setOutcome(response.outcome?.outcome || null);
+    };
+    void checkOutcome();
+    return () => { cancelled = true; if (timer) window.clearTimeout(timer); };
+  }, [result, resultJobId]);
+  const submitOutcome = async (value: "successful" | "unsuccessful" | "not_traded") => {
+    if (!resultJobId) return;
+    setOutcomeBusy(true);
+    try {
+      const response = await chrome.runtime.sendMessage({ type: "SUBMIT_SIGNAL_OUTCOME", jobId: resultJobId, outcome: value });
+      if (!response?.ok) throw new Error(response?.error || "Could not save outcome.");
+      setOutcome(response.outcome?.outcome || value);
+    } catch (e) { setError(errorText(e)); } finally { setOutcomeBusy(false); }
+  };
   const authenticate = async () => {
     setBusy(true); setError(""); setStatus(authMode === "signup" ? "Creating your account…" : "Signing in…");
     try {
