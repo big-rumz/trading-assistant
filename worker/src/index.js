@@ -96,6 +96,45 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/health") return json({ ok: true, service: "Trading Assistant API", runtime: "Cloudflare Workers" });
     if (url.pathname === "/download" || url.pathname === "/download/") return Response.redirect(DOWNLOAD_URL, 302);
+    if (url.pathname.startsWith("/api/signals")) {
+      if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "Worker backend is not configured." }, 503);
+      const user = await authenticatedUser(request, env);
+      if (!user?.id) return json({ error: "Authentication required." }, 401);
+
+      if (url.pathname === "/api/signals" && request.method === "GET") {
+        const requested = Number(url.searchParams.get("limit") || 3);
+        const limit = Math.max(1, Math.min(100, Number.isFinite(requested) ? Math.floor(requested) : 3));
+        const query = "/rest/v1/signals?user_id=eq." + encodeURIComponent(user.id) +
+          "&expires_at=gt." + encodeURIComponent(new Date().toISOString()) +
+          "&select=id,decision,confidence,reason,market_type,recommended_expiry,detected_payout,created_at,expires_at,analysis_details,model_provider,model_name" +
+          "&order=created_at.desc&limit=" + limit;
+        const response = await fetch(supabaseUrl(env, query), { headers: adminHeaders(env) });
+        const signals = await readJson(response);
+        return json({ signals });
+      }
+
+      if (url.pathname === "/api/signals" && request.method === "DELETE") {
+        const response = await fetch(supabaseUrl(env, "/rest/v1/signals?user_id=eq." + encodeURIComponent(user.id)), {
+          method: "DELETE",
+          headers: adminHeaders(env, { Prefer: "return=representation" })
+        });
+        const deleted = await readJson(response);
+        return json({ deleted: deleted.length });
+      }
+
+      const signalMatch = /^\/api\/signals\/([0-9a-f-]+)$/i.exec(url.pathname);
+      if (signalMatch && request.method === "DELETE") {
+        const response = await fetch(supabaseUrl(env, "/rest/v1/signals?id=eq." + encodeURIComponent(signalMatch[1]) +
+          "&user_id=eq." + encodeURIComponent(user.id)), {
+          method: "DELETE",
+          headers: adminHeaders(env, { Prefer: "return=representation" })
+        });
+        const deleted = await readJson(response);
+        if (!deleted.length) return json({ error: "Signal not found." }, 404);
+        return json({ deleted: 1 });
+      }
+      return json({ error: "Method not allowed." }, 405);
+    }
     if (url.pathname.startsWith("/api/jobs")) {
       if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "Worker backend is not configured." }, 503);
       const user = await authenticatedUser(request, env);
