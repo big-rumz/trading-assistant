@@ -87,6 +87,20 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
       const job=await workerRequest("/api/jobs/"+encodeURIComponent(id)+"/cancel",{method:"POST",body:"{}"});
       sendResponse({ok:true,job}); return;
     }
+    if(message.type==="GET_SIGNAL_HISTORY"){
+      const limit=Math.max(1,Math.min(100,Number(message.limit)||3));
+      const data=await workerRequest("/api/signals?limit="+limit);
+      sendResponse({ok:true,signals:data.signals||[]}); return;
+    }
+    if(message.type==="DELETE_SIGNAL"){
+      if(!message.signalId)throw new Error("Signal ID is required.");
+      const data=await workerRequest("/api/signals/"+encodeURIComponent(message.signalId),{method:"DELETE"});
+      sendResponse({ok:true,...data}); return;
+    }
+    if(message.type==="CLEAR_SIGNAL_HISTORY"){
+      const data=await workerRequest("/api/signals",{method:"DELETE"});
+      sendResponse({ok:true,...data}); return;
+    }
     if(message.type==="OPEN_ANALYSIS_PANEL"){
       const tabs=await chrome.tabs.query({active:true,currentWindow:true});
       if(tabs[0]?.id)chrome.tabs.sendMessage(tabs[0].id,{type:"OPEN_ANALYSIS_PANEL"}).catch(()=>{});
