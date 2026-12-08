@@ -8,6 +8,6 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    rollupOptions: { input: resolve(__dirname, "index.html") }
+    rollupOptions: { input: resolve("index.html") }
   }
 });
