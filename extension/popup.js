@@ -38,7 +38,6 @@ function renderResult(result) {
     '</div>' +
     '<p class="result-disclaimer">Confidence is not win probability. Verify independently. Trade Assist does not place trades.</p>';
   $("result").classList.remove("hidden");
-  chrome.runtime.sendMessage({ type: "SHOW_ANALYSIS", result }).catch(() => {});
 }
 async function load() {
   const stored = await chrome.storage.local.get(["session", "settings", "activeJobId", "lastAnalysis"]);
@@ -150,8 +149,7 @@ async function pollJob() {
     $("cancelJob").classList.toggle("hidden", terminal);
     if (job.status === "COMPLETED" && job.result) {
       renderResult(job.result);
-      await chrome.storage.local.set({ lastAnalysis: { jobId: job.jobId || activeJobId, result: job.result, savedAt: new Date().toISOString() } });
-      showStatus("Analysis complete and signal history saved.");
+      showStatus("Analysis complete. Your full result is available here, and a compact signal notification was sent to the chart.");
       if (pollHandle) clearInterval(pollHandle);
       pollHandle = null;
       activeJobId = null;
