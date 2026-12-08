@@ -128,7 +128,7 @@ Deno.serve(async (req: Request) => {
   const marketData = record(s.marketData) ? s.marketData as unknown as MarketData : null;
   const technicalAnalysis = marketData
     ? analyzeTechnicalData(marketData, { timeframe: String(timeframe), expiryTime: String(expiry) })
-    : { status: "UNAVAILABLE", usable: false, decision: "WAIT", reason: "Reliable structured candle data was not supplied.", riskFlags: ["STRUCTURED_CANDLE_DATA_UNAVAILABLE"] };
+    : { status: "UNAVAILABLE", usable: false, decision: "WAIT", reason: "Reliable structured candle data was not supplied.", expiry: null, riskFlags: ["STRUCTURED_CANDLE_DATA_UNAVAILABLE"] };
   if (market !== "REAL" && market !== "OTC") return reply({ error: "marketType must be REAL or OTC." }, 400);
   if (typeof timeframe !== "string" || !TIMEFRAMES.has(timeframe)) return reply({ error: "Unsupported timeframe." }, 400);
   if (typeof expiry !== "string" || !EXPIRIES.has(expiry)) return reply({ error: "Unsupported expiryTime." }, 400);
