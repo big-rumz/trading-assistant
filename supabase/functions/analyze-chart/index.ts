@@ -1,4 +1,3 @@
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { analyzeTechnicalData, type MarketData } from "./technical-analysis.ts";
 
 const MODELS: Record<string, { provider: string; model: string; label: string }> = {
