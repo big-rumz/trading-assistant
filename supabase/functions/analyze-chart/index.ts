@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
   const prompt = [
     "You are a cautious technical-chart image analyst. Analyze only what is visible; never invent prices, candles, indicators or payout values.",
     "Market mode: " + market + ". Treat REAL and OTC as distinct markets. Do not assume OTC prices correspond to an external exchange.",
-    "Requested timeframe: " + timeframe + ". Expiry: " + expiry + ". Minimum payout: " + payout + "%. Sensitivity: " + sensitivity + ". Indicators selected: " + indicators.join(", "),
+    "Requested timeframe: " + timeframe + ". Fixed contract expiry: " + expiry + ". Keep this expiry exactly; do not substitute another duration. Minimum payout: " + payout + "%. Sensitivity: " + sensitivity + ". Indicators selected: " + indicators.join(", "),
     "This is fixed-expiry directional analysis, not a spot-Forex hold-until-target trade. Prioritize immediate candle behaviour and whether price can finish on the correct side of the actual contract entry quote at expiry. Higher-timeframe trend and SMC-style structure are context only.",
     "Never treat an unfinished candle as closed. Distinguish observed OHLC from provisional developing-candle values. Treat support/resistance as reaction zones and SMC labels as price-action interpretations, not proof of institutional orders.",
     "Hybrid candle extraction: if structured platform OHLC is supplied, use it and do not re-estimate it. If platform OHLC is unavailable, attempt visual extraction in THIS SAME RESPONSE only when candle boundaries and the price scale are clearly readable. Return the last 30 COMPLETED candles oldest-to-newest in visualCandles as numeric {open,high,low,close} objects. Return visualEntryPrice only if the live quote is clearly legible. Return visualExtractionConfidence from 0 to 1 based on actual readability. If any essential value is unclear, set visualCandles and/or visualEntryPrice to null. Never invent values.",
@@ -256,8 +256,8 @@ Deno.serve(async (req: Request) => {
 
   const decision = parsed.decision;
   const confidence = Number(parsed.confidence);
-  const recommendedExpiry = typeof parsed.recommendedExpiry === "string" && EXPIRIES.has(parsed.recommendedExpiry)
-    ? parsed.recommendedExpiry : expiry;
+  // The user's selected contract expiry is authoritative; the model cannot silently change it.
+  const recommendedExpiry = expiry;
   const detectedPayout = parsed.detectedPayout == null ? null : Number(parsed.detectedPayout);
   const reason = typeof parsed.reason === "string" ? parsed.reason.slice(0, 1000) : "";
   const quality = ["GOOD", "LIMITED", "POOR"].includes(String(parsed.chartQuality)) ? parsed.chartQuality : "LIMITED";
