@@ -35,3 +35,11 @@ select cron.schedule(
   '*/5 * * * *',
   $job$delete from public.signals where expires_at <= now();$job$
 );
+
+-- Permit authenticated users to delete only their own signals from the extension.
+drop policy if exists signals_delete_own on public.signals;
+create policy signals_delete_own
+on public.signals
+for delete
+to authenticated
+using ((select auth.uid()) = user_id);
