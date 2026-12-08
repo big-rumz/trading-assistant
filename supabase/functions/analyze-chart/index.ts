@@ -267,6 +267,38 @@ Deno.serve(async (req: Request) => {
       (detectedPayout !== null && (!Number.isFinite(detectedPayout) || detectedPayout < 0 || detectedPayout > 100)) ||
       !reason) return reply({ error: "Model returned invalid signal fields. No signal generated." }, 502);
 
+  if (technicalAnalysis.usable !== true && marketData?.source !== "platform" && Array.isArray(parsed.visualCandles)) {
+    const rawCandles = parsed.visualCandles.slice(-300);
+    const visualConfidence = Number(parsed.visualExtractionConfidence);
+    const capturedAtValue = Number(marketData?.capturedAt);
+    const capturedAt = Number.isFinite(capturedAtValue) && capturedAtValue > 0 ? capturedAtValue : Date.now();
+    const secondsByTimeframe: Record<string, number> = { S5: 5, S15: 15, S30: 30, M1: 60, M3: 180, M5: 300, M15: 900 };
+    const barMs = (secondsByTimeframe[String(timeframe)] || 60) * 1000;
+    const visualCandles: { timestamp: number; open: number; high: number; low: number; close: number }[] = [];
+    for (let i = 0; i < rawCandles.length; i++) {
+      const candle = rawCandles[i];
+      if (!record(candle)) continue;
+      const { open, high, low, close } = candle;
+      if (![open, high, low, close].every(value => typeof value === "number" && Number.isFinite(value)) ||
+          (high as number) < Math.max(open as number, close as number) || (low as number) > Math.min(open as number, close as number) || (high as number) < (low as number)) continue;
+      visualCandles.push({ timestamp: capturedAt - (rawCandles.length - i) * barMs, open: open as number, high: high as number, low: low as number, close: close as number });
+    }
+    const visualEntryPrice = typeof parsed.visualEntryPrice === "number" && Number.isFinite(parsed.visualEntryPrice) ? parsed.visualEntryPrice : null;
+    let developingCandle: MarketData["developingCandle"] = null;
+    const visualDeveloping = record(parsed.visualDevelopingCandle) ? parsed.visualDevelopingCandle : null;
+    const developingAge = Number(parsed.visualDevelopingCandleAgeSeconds);
+    if (visualDeveloping && Number.isFinite(developingAge) && developingAge >= 0 && developingAge <= barMs / 1000) {
+      const { open, high, low, close } = visualDeveloping;
+      if ([open, high, low, close].every(value => typeof value === "number" && Number.isFinite(value)) &&
+          (high as number) >= Math.max(open as number, close as number) && (low as number) <= Math.min(open as number, close as number) && (high as number) >= (low as number)) {
+        developingCandle = { timestamp: capturedAt - developingAge * 1000, open: open as number, high: high as number, low: low as number, close: close as number };
+      }
+    }
+    if (visualCandles.length >= 30) {
+      const visualData: MarketData = { source: "visual", sourceConfidence: Number.isFinite(visualConfidence) ? visualConfidence : 0, candles: visualCandles, developingCandle, entryPrice: visualEntryPrice, entryTimestamp: visualEntryPrice !== null ? capturedAt : null, capturedAt, symbol: typeof marketData?.symbol === "string" ? marketData.symbol : null };
+      technicalAnalysis = { ...analyzeTechnicalData(visualData, { timeframe: String(timeframe), expiryTime: String(expiry) }), visualExtraction: { method: "selected_model_visual_ohlc", confidence: visualData.sourceConfidence, timestampAlignment: "estimated_from_chart_order" } };
+    }
+  }
   // Enforce payout eligibility in code, not by relying on the vision model to obey the prompt.
   // If payout cannot be read, eligibility is unverified and the only safe result is WAIT.
   const payoutEligible = detectedPayout !== null && detectedPayout >= payout;
