@@ -37,6 +37,13 @@
     .divider{height:1px;background:#253c50;margin:12px 0}
     .action{border:1px solid #355267;border-radius:8px;background:#102438;color:#c4d4e1;min-width:29px;height:28px;font-size:16px;cursor:pointer}
     .panel-note{color:#8298aa;font-size:9px;line-height:1.5;margin-top:12px}
+    .outcome{margin-top:12px;padding:10px;border:1px solid #2b4658;border-radius:10px;background:#0b1b2a}
+    .outcome-question{font-size:10px;font-weight:800;color:#dce8f0;margin-bottom:8px}
+    .outcome-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    .outcome-button{border:1px solid #36576b;border-radius:7px;background:#13283a;color:#dce8f0;padding:7px 9px;font-size:9px;font-weight:750;cursor:pointer}
+    .outcome-button:disabled{opacity:.5;cursor:wait}
+    .outcome-skip{border:0;background:transparent;color:#8da5b7;font-size:9px;text-decoration:underline;cursor:pointer;padding:5px}
+    .outcome-saved{font-size:10px;color:#80dfbf;line-height:1.5}
     .history{margin-top:16px;border-top:1px solid #253c50;padding-top:12px}
     .history-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
     .history-title{color:#a9bdcc;font-size:9px;font-weight:800;letter-spacing:1px}
@@ -131,6 +138,8 @@
     note.className = "panel-note";
     note.textContent = "Confidence is not win probability. Verify independently. Trade Assist does not place trades.";
     body.append(tag, heading, confidence, reason, divider, meta, model, savedAt, note);
+    if (saved?.jobId) latestJobId = saved.jobId;
+    renderOutcomeFeedback(saved, result);
     const history = document.createElement("section");
     history.className = "history";
     history.innerHTML = '<div class="history-head"><span class="history-title">SIGNAL HISTORY</span><button class="history-button see-all" type="button">See all</button></div><div class="history-list"><div class="history-empty">Loading recent signals…</div></div>';
