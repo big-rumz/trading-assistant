@@ -26,6 +26,30 @@ async function workerRequest(path, options={}) {
   }
   const data=await response.json().catch(()=>({})); if(!response.ok)throw new Error(data.error||"Worker request failed ("+response.status+")."); return data;
 }
+async function supabaseRequest(path, options={}) {
+  let session=await currentSession();
+  const send=s=>fetch(cfg.SUPABASE_URL+path,{...options,headers:{
+    apikey:cfg.SUPABASE_PUBLISHABLE_KEY,
+    Authorization:"Bearer "+s.access_token,
+    ...(options.headers||{})
+  }});
+  let response=await send(session);
+  if(response.status===401&&session.refresh_token){
+    const refresh=await fetch(cfg.SUPABASE_URL+"/auth/v1/token?grant_type=refresh_token",{
+      method:"POST",
+      headers:{"Content-Type":"application/json",apikey:cfg.SUPABASE_PUBLISHABLE_KEY},
+      body:JSON.stringify({refresh_token:session.refresh_token})
+    });
+    const data=await refresh.json();
+    if(!refresh.ok)throw new Error("Session expired. Sign in again.");
+    session={access_token:data.access_token,refresh_token:data.refresh_token,expires_at:Math.floor(Date.now()/1000)+data.expires_in,user:data.user};
+    await chrome.storage.local.set({session});
+    response=await send(session);
+  }
+  const data=await response.json().catch(()=>null);
+  if(!response.ok)throw new Error(data?.message||data?.error||"Supabase request failed ("+response.status+").");
+  return data;
+}
 async function finishJob(jobId, job, tabId) {
   if(job?.status==="COMPLETED"&&job.result){
     const stored=await chrome.storage.local.get(["lastAnalysis"]);
@@ -108,17 +132,27 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
     }
     if(message.type==="GET_SIGNAL_HISTORY"){
       const limit=Math.max(1,Math.min(100,Number(message.limit)||3));
-      const data=await workerRequest("/api/signals?limit="+limit);
-      sendResponse({ok:true,signals:data.signals||[]}); return;
+      const query="/rest/v1/signals?expires_at=gt."+encodeURIComponent(new Date().toISOString())+
+        "&select=id,decision,confidence,reason,market_type,recommended_expiry,detected_payout,created_at,expires_at,analysis_details,model_provider,model_name"+
+        "&order=created_at.desc&limit="+limit;
+      const signals=await supabaseRequest(query);
+      sendResponse({ok:true,signals:signals||[]}); return;
     }
     if(message.type==="DELETE_SIGNAL"){
       if(!message.signalId)throw new Error("Signal ID is required.");
-      const data=await workerRequest("/api/signals/"+encodeURIComponent(message.signalId),{method:"DELETE"});
-      sendResponse({ok:true,...data}); return;
+      const data=await supabaseRequest("/rest/v1/signals?id=eq."+encodeURIComponent(message.signalId),{
+        method:"DELETE",headers:{Prefer:"return=representation"}
+      });
+      sendResponse({ok:true,deleted:(data||[]).length}); return;
     }
     if(message.type==="CLEAR_SIGNAL_HISTORY"){
-      const data=await workerRequest("/api/signals",{method:"DELETE"});
-      sendResponse({ok:true,...data}); return;
+      const stored=await chrome.storage.local.get(["session"]);
+      const userId=stored.session?.user?.id;
+      if(!userId)throw new Error("Sign in to manage signal history.");
+      const data=await supabaseRequest("/rest/v1/signals?user_id=eq."+encodeURIComponent(userId),{
+        method:"DELETE",headers:{Prefer:"return=representation"}
+      });
+      sendResponse({ok:true,deleted:(data||[]).length}); return;
     }
     if(message.type==="OPEN_ANALYSIS_PANEL"){
       const tabs=await chrome.tabs.query({active:true,currentWindow:true});
