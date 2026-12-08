@@ -1,0 +1,38 @@
+import { analyzeTechnicalData, type Candle } from "./technical-analysis.ts";
+
+function makeCandles(count = 40): Candle[] {
+  return Array.from({ length: count }, (_, i) => {
+    const base = 100 + i * 0.03 + Math.sin(i / 2) * 0.08;
+    return { timestamp: 1_800_000_000_000 + i * 60_000, open: base, high: base + 0.08, low: base - 0.08, close: base + 0.02 };
+  });
+}
+
+Deno.test("rejects fewer than 30 completed candles", () => {
+  const result = analyzeTechnicalData({ source: "platform", sourceConfidence: 1, candles: makeCandles(20), entryPrice: 101, entryTimestamp: Date.now() }, { timeframe: "M1", expiryTime: "1m" });
+  if (result.status !== "INSUFFICIENT_DATA" || result.usable !== false) throw new Error("Insufficient history must be rejected.");
+});
+
+Deno.test("rejects malformed OHLC values", () => {
+  const candles = makeCandles();
+  candles[12] = { ...candles[12], high: candles[12].low - 1 };
+  const result = analyzeTechnicalData({ source: "platform", sourceConfidence: 1, candles, entryPrice: 101, entryTimestamp: Date.now() }, { timeframe: "M1", expiryTime: "1m" });
+  if (result.status !== "INVALID_DATA") throw new Error("Invalid OHLC sequence must be rejected.");
+});
+
+Deno.test("detects a bullish engulfing pattern from completed OHLC candles", () => {
+  const candles = makeCandles();
+  candles[candles.length - 2] = { timestamp: candles[candles.length - 2].timestamp, open: 101, high: 101.2, low: 99.7, close: 99.9 };
+  candles[candles.length - 1] = { timestamp: candles[candles.length - 1].timestamp, open: 99.8, high: 101.3, low: 99.6, close: 101.1 };
+  const result = analyzeTechnicalData({ source: "platform", sourceConfidence: 1, candles, entryPrice: 101.1, entryTimestamp: Date.now() }, { timeframe: "M1", expiryTime: "1m" });
+  if (!result.patterns?.some((pattern: any) => pattern.name === "Bullish engulfing")) throw new Error("Expected bullish engulfing recognition.");
+});
+
+Deno.test("does not promote low-confidence visual OHLC to a usable signal", () => {
+  const result = analyzeTechnicalData({ source: "visual", sourceConfidence: 0.5, candles: makeCandles(), entryPrice: 101, entryTimestamp: Date.now() }, { timeframe: "M1", expiryTime: "1m" });
+  if (result.usable !== false || result.decision !== "WAIT") throw new Error("Low-confidence visual extraction must fail closed.");
+});
+
+Deno.test("requires a fresh contract entry quote", () => {
+  const result = analyzeTechnicalData({ source: "platform", sourceConfidence: 1, candles: makeCandles() }, { timeframe: "M1", expiryTime: "1m" });
+  if (result.decision !== "WAIT" || !result.riskFlags.includes("PLATFORM_ENTRY_QUOTE_UNAVAILABLE")) throw new Error("Missing entry quote must return WAIT.");
+});
