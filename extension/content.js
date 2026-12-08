@@ -141,6 +141,7 @@
     clear.style.marginTop = "9px";
     history.append(clear);
     body.append(history);
+    if (!panel.hidden) loadHistory(false);
     history.querySelector(".see-all").addEventListener("click", () => {
       const expanded = history.querySelector(".see-all").dataset.expanded === "true";
       loadHistory(!expanded);
