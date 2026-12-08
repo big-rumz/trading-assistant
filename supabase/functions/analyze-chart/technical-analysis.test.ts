@@ -23,7 +23,7 @@ Deno.test("detects a bullish engulfing pattern from completed OHLC candles", () 
   const candles = makeCandles();
   candles[candles.length - 2] = { timestamp: candles[candles.length - 2].timestamp, open: 101, high: 101.2, low: 99.7, close: 99.9 };
   candles[candles.length - 1] = { timestamp: candles[candles.length - 1].timestamp, open: 99.8, high: 101.3, low: 99.6, close: 101.1 };
-  const result = analyzeTechnicalData({ source: "platform", sourceConfidence: 1, candles, entryPrice: 101.1, entryTimestamp: Date.now() }, { timeframe: "M1", expiryTime: "1m" });
+  const result: any = analyzeTechnicalData({ source: "platform", sourceConfidence: 1, candles, entryPrice: 101.1, entryTimestamp: Date.now() }, { timeframe: "M1", expiryTime: "1m" });
   if (!result.patterns?.some((pattern: any) => pattern.name === "Bullish engulfing")) throw new Error("Expected bullish engulfing recognition.");
 });
 
