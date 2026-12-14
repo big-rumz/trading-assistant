@@ -43,7 +43,6 @@ export default function App() {
   const [showPassword, setShowPassword] = useState(false);
   const [settings, setSettings] = useState<Settings>(defaults);
   const [screenshot, setScreenshot] = useState<string | null>(null);
-  const [marketData, setMarketData] = useState<Record<string, unknown> | null>(null);
   const [marketDataDiagnostic, setMarketDataDiagnostic] = useState("");
   const [job, setJob] = useState<Job | null>(null);
   const [result, setResult] = useState<Analysis | null>(null);
@@ -228,7 +227,6 @@ export default function App() {
         ? { ...response.marketData, capturedAt: response.capturedAt || Date.now() }
         : { source: "visual", sourceConfidence: 0, candles: [], capturedAt: response.capturedAt || Date.now() };
       setScreenshot(response.screenshot);
-      setMarketData(capturedMarketData);
       setMarketDataDiagnostic(response.marketDataDiagnostic || "");
       setActionStage("starting");
       setStatus("Chart captured. Sending it for analysis…");
@@ -300,7 +298,7 @@ export default function App() {
       <p className="helper">Only the selected provider is called. Credentials remain on the server.</p>
     </div></details>
     <Card><CardHeader><CardTitle>Chart capture</CardTitle><span className="step">03 / INPUT</span></CardHeader><CardContent>
-      {screenshot ? <div className="preview-wrap"><img src={screenshot} alt="Captured Pocket Option chart"/><Button size="sm" variant="ghost" className="preview-remove" onClick={() => { setScreenshot(null); setMarketData(null); setMarketDataDiagnostic(""); }}><X size={14}/> Remove</Button></div> : <div className="capture-empty"><Camera size={22}/><strong>Capture the visible chart</strong><span>Only the active browser tab is captured when you request it.</span></div>}
+      {screenshot ? <div className="preview-wrap"><img src={screenshot} alt="Captured Pocket Option chart"/><Button size="sm" variant="ghost" className="preview-remove" onClick={() => { setScreenshot(null); setMarketDataDiagnostic(""); }}><X size={14}/> Remove</Button></div> : <div className="capture-empty"><Camera size={22}/><strong>Capture the visible chart</strong><span>Only the active browser tab is captured when you request it.</span></div>}
       {marketDataDiagnostic && <p className="helper">{marketDataDiagnostic}</p>}
       <div className="button-row"><Button variant="primary" className="full" onClick={() => actionStage === "idle" ? void startCaptureAndAnalysis() : void cancelCurrentAction()} disabled={busy && actionStage !== "capturing" && actionStage !== "starting"}>{actionStage === "idle" ? <><Camera size={15}/> Capture &amp; Analyze</> : actionStage === "capturing" ? <><X size={15}/> Cancel Capture</> : actionStage === "starting" ? <><X size={15}/> Cancel Analysis</> : <><X size={15}/> Cancel Analysis</>}</Button></div>
     </CardContent></Card>
