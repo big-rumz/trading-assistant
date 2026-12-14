@@ -81,7 +81,7 @@ export default function App() {
     }
     if (stored.activeJobId) {
       const response = await chrome.runtime.sendMessage({ type: "GET_ANALYSIS_JOB", jobId: stored.activeJobId });
-      if (response?.ok && response.job) setJob(response.job as Job);
+      if (response?.ok && response.job) { setJob(response.job as Job); if (!terminal(response.job.status)) setActionStage("analyzing"); }
     }
   }, []);
   useEffect(() => { void load().catch(e => setError(errorText(e))); }, [load]);
