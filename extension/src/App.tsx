@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Camera, Check, ChevronDown, CircleAlert, Eye, EyeOff, KeyRound, LoaderCircle, LogOut, Mail, ShieldCheck, Sparkles, X } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Progress } from "./components/ui";
@@ -54,6 +54,10 @@ export default function App() {
   const [status, setStatus] = useState("Open a Pocket Option chart, capture the visible chart and review the AI interpretation.");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [actionStage, setActionStage] = useState<"idle" | "capturing" | "starting" | "analyzing">("idle");
+  const captureRequestRef = useRef<string | null>(null);
+  const cancelCaptureRef = useRef(false);
+  const cancelAfterStartRef = useRef(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [newPassword, setNewPassword] = useState("");
@@ -90,12 +94,15 @@ export default function App() {
     setJob(next);
     if (next.status === "COMPLETED" && next.result) {
       setResult(next.result); setResultJobId(id); setOutcome(null); setOutcomeReady(false);
+      setActionStage("idle");
       setStatus("Analysis complete. Your compact signal notification is available on the chart.");
       await chrome.storage.local.remove("activeJobId");
     } else if (next.status === "FAILED") {
+      setActionStage("idle");
       setError(next.error || "Analysis failed.");
       await chrome.storage.local.remove("activeJobId");
     } else if (next.status === "CANCELLED") {
+      setActionStage("idle");
       setStatus("Analysis cancelled. Your previous completed result remains available.");
       await chrome.storage.local.remove("activeJobId");
     }
@@ -182,29 +189,83 @@ export default function App() {
     if (settings.minPayout < 0 || settings.minPayout > 100) throw new Error("Minimum payout must be between 0 and 100.");
     await chrome.storage.local.set({ settings }); return settings;
   };
-  const capture = async () => {
-    setBusy(true); setError("");
-    try {
-      const response = await chrome.runtime.sendMessage({ type: "CAPTURE_CHART" });
-      if (!response?.ok) throw new Error(response?.error || "Chart capture failed.");
-      setScreenshot(response.screenshot); setMarketData(response.marketData ? { ...response.marketData, capturedAt: response.capturedAt || Date.now() } : { source: "visual", sourceConfidence: 0, candles: [], capturedAt: response.capturedAt || Date.now() }); setMarketDataDiagnostic(response.marketDataDiagnostic || ""); setStatus(response.marketData?.source === "platform" ? "Chart and structured OHLC data captured. Review before analysis." : "Chart screenshot captured. The selected model may attempt a visual OHLC fallback in the same request; low-confidence extraction returns WAIT.");
-    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  const startAnalysisFromCapture = async (capturedScreenshot: string, capturedMarketData: Record<string, unknown>) => {
+    const savedSettings = await saveSettings();
+    const response = await chrome.runtime.sendMessage({ type: "START_ANALYSIS_JOB", screenshot: capturedScreenshot, settings: { ...savedSettings, marketData: capturedMarketData } });
+    if (!response?.ok) throw new Error(response?.error || "Could not start analysis.");
+    const nextJob = response.job as Job;
+    setJob(nextJob);
+    setScreenshot(null);
+    setStatus("Analysis started. It continues in the background if this popup closes.");
+    if (cancelAfterStartRef.current && nextJob.jobId && !terminal(nextJob.status)) {
+      const cancelled = await chrome.runtime.sendMessage({ type: "CANCEL_ANALYSIS_JOB", jobId: nextJob.jobId });
+      if (!cancelled?.ok) throw new Error(cancelled.error || "Could not cancel the new analysis job.");
+      setStatus("Cancellation requested. Waiting for the worker to confirm.");
+    } else {
+      setActionStage(terminal(nextJob.status) ? "idle" : "analyzing");
+    }
+    cancelAfterStartRef.current = false;
   };
-  const startAnalysis = async () => {
-    if (!screenshot || (job && !terminal(job.status))) return;
-    setBusy(true); setError("");
-    try {
-      const savedSettings = await saveSettings();
-      const response = await chrome.runtime.sendMessage({ type: "START_ANALYSIS_JOB", screenshot, settings: { ...savedSettings, marketData } });
-      if (!response?.ok) throw new Error(response?.error || "Could not start analysis.");
-      setJob(response.job as Job); setScreenshot(null); setStatus("Analysis started. It continues in the background if this popup closes.");
-    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
-  };
-  const cancelAnalysis = async () => {
-    if (!job?.jobId) return;
+  const startCaptureAndAnalysis = async () => {
+    if (job && !terminal(job.status)) return;
+    const requestId = crypto.randomUUID();
+    captureRequestRef.current = requestId;
+    cancelCaptureRef.current = false;
+    cancelAfterStartRef.current = false;
+    setActionStage("capturing");
     setBusy(true);
-    try { const response = await chrome.runtime.sendMessage({ type: "CANCEL_ANALYSIS_JOB", jobId: job.jobId }); if (!response?.ok) throw new Error(response.error); setStatus("Cancellation requested. Waiting for the worker to confirm."); await poll(job.jobId); }
-    catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+    setError("");
+    setStatus("Capturing the visible chart…");
+    try {
+      const response = await chrome.runtime.sendMessage({ type: "CAPTURE_CHART", requestId });
+      if (cancelCaptureRef.current || response?.cancelled) {
+        setStatus("Chart capture cancelled.");
+        return;
+      }
+      if (!response?.ok) throw new Error(response?.error || "Chart capture failed.");
+      const capturedMarketData = response.marketData
+        ? { ...response.marketData, capturedAt: response.capturedAt || Date.now() }
+        : { source: "visual", sourceConfidence: 0, candles: [], capturedAt: response.capturedAt || Date.now() };
+      setScreenshot(response.screenshot);
+      setMarketData(capturedMarketData);
+      setMarketDataDiagnostic(response.marketDataDiagnostic || "");
+      setActionStage("starting");
+      setStatus("Chart captured. Sending it for analysis…");
+      await startAnalysisFromCapture(response.screenshot, capturedMarketData);
+    } catch (e) {
+      setActionStage("idle");
+      setError(errorText(e));
+    } finally {
+      captureRequestRef.current = null;
+      setBusy(false);
+      if (cancelCaptureRef.current) setActionStage("idle");
+    }
+  };
+  const cancelCurrentAction = async () => {
+    if (actionStage === "capturing") {
+      cancelCaptureRef.current = true;
+      const requestId = captureRequestRef.current;
+      if (requestId) await chrome.runtime.sendMessage({ type: "CANCEL_CAPTURE", requestId }).catch(() => null);
+      setActionStage("idle");
+      setStatus("Cancelling chart capture…");
+      return;
+    }
+    if (actionStage === "starting") {
+      cancelAfterStartRef.current = true;
+      setStatus("Cancellation requested. Stopping the job as soon as the server confirms its ID…");
+      return;
+    }
+    if (actionStage === "analyzing" && job?.jobId) {
+      setBusy(true);
+      try {
+        const response = await chrome.runtime.sendMessage({ type: "CANCEL_ANALYSIS_JOB", jobId: job.jobId });
+        if (!response?.ok) throw new Error(response.error || "Could not cancel analysis.");
+        setStatus("Cancellation requested. Waiting for the worker to confirm.");
+        const latest = await poll(job.jobId);
+        if (latest?.status === "CANCELLED") setActionStage("idle");
+      } catch (e) { setError(errorText(e)); }
+      finally { setBusy(false); }
+    }
   };
 
   if (!session) return <main className="app-shell auth-shell">
@@ -240,9 +301,9 @@ export default function App() {
     <Card><CardHeader><CardTitle>Chart capture</CardTitle><span className="step">03 / INPUT</span></CardHeader><CardContent>
       {screenshot ? <div className="preview-wrap"><img src={screenshot} alt="Captured Pocket Option chart"/><Button size="sm" variant="ghost" className="preview-remove" onClick={() => { setScreenshot(null); setMarketData(null); setMarketDataDiagnostic(""); }}><X size={14}/> Remove</Button></div> : <div className="capture-empty"><Camera size={22}/><strong>Capture the visible chart</strong><span>Only the active browser tab is captured when you request it.</span></div>}
       {marketDataDiagnostic && <p className="helper">{marketDataDiagnostic}</p>}
-      <div className="button-row"><Button onClick={() => void capture()} disabled={busy || Boolean(job && !terminal(job.status))}><Camera size={15}/>{screenshot ? "Retake chart" : "Capture chart"}</Button><Button variant="primary" onClick={() => void startAnalysis()} disabled={!screenshot || busy || Boolean(job && !terminal(job.status))}><Sparkles size={15}/> Analyze chart</Button></div>
+      <div className="button-row"><Button variant="primary" className="full" onClick={() => actionStage === "idle" ? void startCaptureAndAnalysis() : void cancelCurrentAction()} disabled={busy && actionStage === "idle" || actionStage === "analyzing" && !job?.jobId}>{actionStage === "idle" ? <><Camera size={15}/> Capture &amp; Analyze</> : actionStage === "capturing" ? <><X size={15}/> Cancel Capture</> : actionStage === "starting" ? <><X size={15}/> Cancel Analysis</> : <><X size={15}/> Cancel Analysis</>}</Button></div>
     </CardContent></Card>
-    {job && <Card><CardHeader><CardTitle>Analysis progress</CardTitle><Badge>{job.status}</Badge></CardHeader><CardContent><p className="job-stage">{job.stage || job.status}</p><Progress value={job.progress || 0}/><div className="progress-meta"><span>{job.status}</span><strong>{job.progress || 0}%</strong></div>{!terminal(job.status) && <Button variant="danger" size="sm" onClick={() => void cancelAnalysis()} disabled={busy}>Cancel analysis</Button>}</CardContent></Card>}
+    {job && <Card><CardHeader><CardTitle>Analysis progress</CardTitle><Badge>{job.status}</Badge></CardHeader><CardContent><p className="job-stage">{job.stage || job.status}</p><Progress value={job.progress || 0}/><div className="progress-meta"><span>{job.status}</span><strong>{job.progress || 0}%</strong></div>{!terminal(job.status) && <p className="helper">Use the main action button above to cancel this analysis.</p>}</CardContent></Card>}
     {result && <Card className="result-card"><CardHeader><CardTitle>Latest interpretation</CardTitle><Badge className={decision}>{decision}</Badge></CardHeader><CardContent><div className="result-score"><strong>{Math.max(0,Math.min(100,Number(result.confidence)||0))}%</strong><span>interpretation confidence</span></div><Progress value={result.confidence}/><p className="result-reason">{result.reason || "No explanation was returned."}</p><div className="result-grid"><Metric label="MARKET" value={result.marketType || settings.marketType}/><Metric label="EXPIRY" value={result.recommendedExpiry || "—"}/><Metric label="PAYOUT" value={result.payoutGate || "—"}/><Metric label="MODEL" value={result.modelLabel || result.model || settings.aiModel}/></div><p className="helper">Confidence is not win probability. Verify independently. Trade Assist does not place trades.</p>
       {result.technicalAnalysis && <details className="technical-disclosure"><summary>Technical readout</summary><div className="technical-content"><p><strong>{result.technicalAnalysis.marketStructure?.trend || "Structure unavailable"}</strong> · {result.technicalAnalysis.candleCount || 0} candles · {result.technicalAnalysis.source === "visual" ? "Visual OHLC estimate" : result.technicalAnalysis.source === "platform" ? "Platform OHLC" : "No OHLC source"}{result.technicalAnalysis.source === "visual" ? " · model-rated " + Math.round((result.technicalAnalysis.sourceConfidence || 0) * 100) + "%" : ""}</p><p>Higher timeframe: {result.technicalAnalysis.higherTimeframeContext?.trend || "unavailable"} · {result.technicalAnalysis.higherTimeframeContext?.aligned === true ? "aligned" : result.technicalAnalysis.higherTimeframeContext?.aligned === false ? "conflicting" : "not confirmed"}</p><p>FVG candidates: {result.technicalAnalysis.smc?.fairValueGaps?.length || 0} · Order block: {result.technicalAnalysis.smc?.orderBlockCandidate ? "candidate" : "none"}</p><p>Nearest zones: {(result.technicalAnalysis.supportResistance || []).slice(0, 3).map((l: any)=>l.type + " " + l.price).join(" · ") || "unavailable"}</p><p>Expiry timing: {result.technicalAnalysis.expiry?.lateCandle ? "late candle" : "not flagged"} · Entry displacement: {result.technicalAnalysis.expiry?.entryDisplacementAtr == null ? "—" : result.technicalAnalysis.expiry.entryDisplacementAtr.toFixed(2) + " ATR"} · Capture age: {result.technicalAnalysis.expiry?.captureAgeMs == null ? "—" : (result.technicalAnalysis.expiry.captureAgeMs / 1000).toFixed(1) + "s"}</p><p>{(result.technicalAnalysis.patterns || []).map((p: any)=>p.name).join(" · ") || "No confirmed candle pattern"}</p><p>RSI: {result.technicalAnalysis.momentum?.rsi ?? "—"} · ATR: {result.technicalAnalysis.volatility?.atr ?? "—"}</p><p>Risk flags: {(result.technicalAnalysis.riskFlags || []).join(", ") || "None"}</p></div></details>}
       {result.decision !== "WAIT" && resultJobId && <div className="outcome-card"><strong>Was this signal successful?</strong>{outcome ? <p className="outcome-recorded">Recorded: {outcome === "successful" ? "👍 Successful" : outcome === "unsuccessful" ? "👎 Unsuccessful" : "Not traded"}</p> : outcomeReady ? <div className="button-row"><Button size="sm" disabled={outcomeBusy} onClick={()=>void submitOutcome("successful")}>👍 Successful</Button><Button size="sm" disabled={outcomeBusy} onClick={()=>void submitOutcome("unsuccessful")}>👎 Unsuccessful</Button><Button size="sm" variant="ghost" disabled={outcomeBusy} onClick={()=>void submitOutcome("not_traded")}>Not traded</Button></div> : <p className="helper">Feedback unlocks after the selected expiry.</p>}</div>}
