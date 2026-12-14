@@ -37,7 +37,6 @@
     .divider{height:1px;background:#253c50;margin:12px 0}
     .action{border:1px solid #355267;border-radius:8px;background:#102438;color:#c4d4e1;min-width:29px;height:28px;font-size:16px;cursor:pointer}
     .panel-note{color:#8298aa;font-size:9px;line-height:1.5;margin-top:12px}
-    .technical-readout{margin-top:12px;border:1px solid #2b4658;border-radius:10px;padding:9px;background:#0b1b2a}.technical-readout summary{font-size:9px;font-weight:800;color:#8fdcc5;cursor:pointer;letter-spacing:.7px}.technical-copy{display:grid;gap:5px;padding-top:8px}.technical-copy p{margin:0;color:#9eb2c1;font-size:9px;line-height:1.45}
     .outcome{margin-top:12px;padding:10px;border:1px solid #2b4658;border-radius:10px;background:#0b1b2a}
     .outcome-question{font-size:10px;font-weight:800;color:#dce8f0;margin-bottom:8px}
     .outcome-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -139,22 +138,7 @@
     note.className = "panel-note";
     note.textContent = "Confidence is not win probability. Verify independently. Trade Assist does not place trades.";
     body.append(tag, heading, confidence, reason, divider, meta, model, savedAt, note);
-    if (result.technicalAnalysis) {
-      const technical = result.technicalAnalysis;
-      const details = document.createElement("details"); details.className = "technical-readout";
-      const summary = document.createElement("summary"); summary.textContent = "TECHNICAL READOUT";
-      const copy = document.createElement("div"); copy.className = "technical-copy";
-      const structure = document.createElement("p"); structure.textContent = "Structure: " + (technical.marketStructure?.trend || "unavailable") + " · " + (technical.marketStructure?.bos ? "BOS " + technical.marketStructure.bos : "no confirmed BOS");
-      const candle = document.createElement("p"); candle.textContent = "Candles: " + (technical.candleCount || 0) + " · Source: " + (technical.source === "visual" ? "visual OHLC estimate" : technical.source === "platform" ? "platform OHLC" : "unavailable") + (technical.source === "visual" ? " · model-rated " + Math.round((technical.sourceConfidence || 0) * 100) + "%" : "");
-      const patterns = document.createElement("p"); patterns.textContent = "Patterns: " + ((technical.patterns || []).map(p => p.name).join(", ") || "none confirmed");
-      const higher = document.createElement("p"); higher.textContent = "Higher timeframe: " + (technical.higherTimeframeContext?.trend || "unavailable") + " · " + (technical.higherTimeframeContext?.aligned === true ? "aligned" : technical.higherTimeframeContext?.aligned === false ? "conflicting" : "not confirmed");
-      const momentum = document.createElement("p"); momentum.textContent = "RSI: " + (technical.momentum?.rsi ?? "—") + " · ATR: " + (technical.volatility?.atr ?? "—");
-      const expiry = document.createElement("p"); expiry.textContent = "Expiry: " + (technical.expiry?.expiryTime || "—") + " · " + (technical.expiry?.lateCandle ? "late candle" : "timing not flagged") + " · entry displacement " + (technical.expiry?.entryDisplacementAtr == null ? "—" : technical.expiry.entryDisplacementAtr.toFixed(2) + " ATR") + " · capture age " + (technical.expiry?.captureAgeMs == null ? "—" : (technical.expiry.captureAgeMs / 1000).toFixed(1) + "s");
-      const smc = document.createElement("p"); smc.textContent = "FVGs: " + ((technical.smc?.fairValueGaps || []).length) + " · Order block: " + (technical.smc?.orderBlockCandidate ? "candidate detected" : "none confirmed");
-      const levels = document.createElement("p"); levels.textContent = "Reaction zones: " + ((technical.supportResistance || []).slice(0,3).map(l=>l.type + " " + l.price).join(" · ") || "unavailable");
-      const risks = document.createElement("p"); risks.textContent = "Risk checks: " + ((technical.riskFlags || []).join(", ") || "none");
-      copy.append(structure, candle, patterns, higher, momentum, levels, expiry, smc, risks); details.append(summary, copy); body.append(details);
-    }
+
     if (saved?.jobId) latestJobId = saved.jobId;
     renderOutcomeFeedback(saved, result);
     const history = document.createElement("section");
@@ -188,7 +172,7 @@
     const decision = safeDecision(result);
     const jobId = saved?.jobId || latestJobId;
     if (!jobId || !["CALL","PUT"].includes(decision)) return;
-    const expiryRaw = result.expiryTimestamp || result.technicalAnalysis?.expiry?.expiryTimestamp;
+    const expiryRaw = result.expiryTimestamp;
     const expiryAt = expiryRaw ? Date.parse(expiryRaw) : NaN;
     if (!Number.isFinite(expiryAt)) return;
     const section = document.createElement("section"); section.className = "outcome";
