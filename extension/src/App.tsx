@@ -118,7 +118,7 @@ export default function App() {
     let cancelled = false;
     let timer: number | undefined;
     const checkOutcome = async () => {
-      const expiry = Date.parse(result.expiryTimestamp || result.technicalAnalysis?.expiry?.expiryTimestamp || "");
+      const expiry = Date.parse(result.expiryTimestamp || "");
       if (!Number.isFinite(expiry)) return;
       if (Date.now() < expiry) { timer = window.setTimeout(checkOutcome, Math.min(expiry - Date.now() + 250, 2147480000)); return; }
       setOutcomeReady(true);
