@@ -3,6 +3,7 @@ const cfg = globalThis.TRADING_ASSISTANT_CONFIG || {};
 const ALARM_PREFIX = "trading-assistant-analysis-";
 const SIGNAL_EXPIRY_ALARM = "trading-assistant-signal-expiry";
 const SIGNAL_RETENTION_MS = 24 * 60 * 60 * 1000;
+const cancelledCaptureRequests = new Set();
 async function currentSession() {
   const stored = await chrome.storage.local.get(["session"]);
   let session = stored.session;
@@ -114,11 +115,20 @@ chrome.runtime.onInstalled.addListener(async()=>{
 chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
   if(!message?.type)return false;
   (async()=>{
+    if(message.type==="CANCEL_CAPTURE"){
+      if(message.requestId) cancelledCaptureRequests.add(String(message.requestId));
+      sendResponse({ok:true,cancelled:true}); return;
+    }
     if(message.type==="CAPTURE_CHART"){
+      const requestId=String(message.requestId||"");
+      const isCancelled=()=>Boolean(requestId)&&cancelledCaptureRequests.has(requestId);
       const tabs=await chrome.tabs.query({active:true,currentWindow:true}); const tab=tabs[0];
       if(!tab?.id||!tab.windowId)throw new Error("No active chart tab found.");
       const extraction=await chrome.tabs.sendMessage(tab.id,{type:"EXTRACT_MARKET_DATA"}).catch(()=>null);
+      if(isCancelled()){cancelledCaptureRequests.delete(requestId);sendResponse({ok:false,cancelled:true});return;}
       const screenshot=await chrome.tabs.captureVisibleTab(tab.windowId,{format:"jpeg",quality:82});
+      if(isCancelled()){cancelledCaptureRequests.delete(requestId);sendResponse({ok:false,cancelled:true});return;}
+      if(requestId)cancelledCaptureRequests.delete(requestId);
       sendResponse({ok:true,screenshot,tabId:tab.id,capturedAt:Date.now(),marketData:extraction?.marketData||null,marketDataDiagnostic:extraction?.diagnostic||"The chart did not expose structured candle data; visual OHLC fallback will be attempted in the selected model request."}); return;
     }
     if(message.type==="START_ANALYSIS_JOB"){
