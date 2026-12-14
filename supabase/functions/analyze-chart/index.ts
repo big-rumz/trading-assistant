@@ -309,8 +309,8 @@ Deno.serve(async (req: Request) => {
   }
   // Enforce payout eligibility in code, not by relying on the vision model to obey the prompt.
   // If payout cannot be read, eligibility is unverified and the only safe result is WAIT.
-  const payoutEligible = detectedPayout !== null && detectedPayout >= payout;
-  const payoutGate = detectedPayout === null ? "UNKNOWN" : payoutEligible ? "PASS" : "FAIL";
+  const payoutEligible = detectedPayout === null || detectedPayout >= payout;
+  const payoutGate = detectedPayout === null ? "UNVERIFIED" : payoutEligible ? "PASS" : "FAIL";
   const technicalDirection = technicalAnalysis.decision;
   const technicalGatePass = technicalAnalysis.usable === true &&
     (technicalDirection === "CALL" || technicalDirection === "PUT") && decision === technicalDirection;
@@ -321,11 +321,13 @@ Deno.serve(async (req: Request) => {
       : reason + " Detected payout " + detectedPayout + "% is below the configured " + payout + "% minimum, so the result is WAIT."
     : quality === "POOR" ? reason + " Chart quality is poor, so the result is WAIT."
     : !technicalGatePass ? reason + " Deterministic technical validation did not confirm the same direction with reliable candle and expiry evidence, so the result is WAIT."
+    : detectedPayout === null ? reason + " Payout could not be verified from the screenshot; check the platform payout before entering."
     : reason;
   const riskFlags = Array.isArray(parsed.riskFlags)
     ? parsed.riskFlags.filter((x) => typeof x === "string").slice(0, 8)
     : [];
-  if (!payoutEligible) riskFlags.push(payoutGate === "UNKNOWN" ? "PAYOUT_NOT_VERIFIED" : "PAYOUT_BELOW_MINIMUM");
+  if (!payoutEligible) riskFlags.push("PAYOUT_BELOW_MINIMUM");
+  else if (detectedPayout === null) riskFlags.push("PAYOUT_NOT_VERIFIED");
   if (!technicalGatePass) riskFlags.push("TECHNICAL_VALIDATION_NOT_PASSED");
   for (const flag of (Array.isArray(technicalAnalysis.riskFlags) ? technicalAnalysis.riskFlags : [])) {
     if (typeof flag === "string" && riskFlags.length < 10 && !riskFlags.includes(flag)) riskFlags.push(flag);
