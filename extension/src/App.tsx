@@ -200,6 +200,7 @@ export default function App() {
     if (cancelAfterStartRef.current && nextJob.jobId && !terminal(nextJob.status)) {
       const cancelled = await chrome.runtime.sendMessage({ type: "CANCEL_ANALYSIS_JOB", jobId: nextJob.jobId });
       if (!cancelled?.ok) throw new Error(cancelled.error || "Could not cancel the new analysis job.");
+      setActionStage("analyzing");
       setStatus("Cancellation requested. Waiting for the worker to confirm.");
     } else {
       setActionStage(terminal(nextJob.status) ? "idle" : "analyzing");
@@ -233,7 +234,7 @@ export default function App() {
       setStatus("Chart captured. Sending it for analysis…");
       await startAnalysisFromCapture(response.screenshot, capturedMarketData);
     } catch (e) {
-      setActionStage("idle");
+      setActionStage(job && !terminal(job.status) ? "analyzing" : "idle");
       setError(errorText(e));
     } finally {
       captureRequestRef.current = null;
