@@ -43,7 +43,6 @@ export default function App() {
   const [showPassword, setShowPassword] = useState(false);
   const [settings, setSettings] = useState<Settings>(defaults);
   const [screenshot, setScreenshot] = useState<string | null>(null);
-  const [marketDataDiagnostic, setMarketDataDiagnostic] = useState("");
   const [job, setJob] = useState<Job | null>(null);
   const [result, setResult] = useState<Analysis | null>(null);
   const [resultJobId, setResultJobId] = useState<string | null>(null);
@@ -192,9 +191,9 @@ export default function App() {
     if (settings.minPayout < 0 || settings.minPayout > 100) throw new Error("Minimum payout must be between 0 and 100.");
     await chrome.storage.local.set({ settings }); return settings;
   };
-  const startAnalysisFromCapture = async (capturedScreenshot: string, capturedMarketData: Record<string, unknown>) => {
+  const startAnalysisFromCapture = async (capturedScreenshot: string) => {
     const savedSettings = await saveSettings();
-    const response = await chrome.runtime.sendMessage({ type: "START_ANALYSIS_JOB", screenshot: capturedScreenshot, settings: { ...savedSettings, marketData: capturedMarketData } });
+    const response = await chrome.runtime.sendMessage({ type: "START_ANALYSIS_JOB", screenshot: capturedScreenshot, settings: savedSettings });
     if (!response?.ok) throw new Error(response?.error || "Could not start analysis.");
     const nextJob = response.job as Job;
     setJob(nextJob);
@@ -227,14 +226,10 @@ export default function App() {
         return;
       }
       if (!response?.ok) throw new Error(response?.error || "Chart capture failed.");
-      const capturedMarketData = response.marketData
-        ? { ...response.marketData, capturedAt: response.capturedAt || Date.now() }
-        : { source: "visual", sourceConfidence: 0, candles: [], capturedAt: response.capturedAt || Date.now() };
       setScreenshot(response.screenshot);
-      setMarketDataDiagnostic(response.marketDataDiagnostic || "");
       setActionStage("starting");
       setStatus("Chart captured. Sending it for analysis…");
-      await startAnalysisFromCapture(response.screenshot, capturedMarketData);
+      await startAnalysisFromCapture(response.screenshot);
     } catch (e) {
       setActionStage(job && !terminal(job.status) ? "analyzing" : "idle");
       setError(errorText(e));
@@ -303,7 +298,6 @@ export default function App() {
     </div></details>
     <Card><CardHeader><CardTitle>Chart capture</CardTitle><span className="step">03 / INPUT</span></CardHeader><CardContent>
       {screenshot ? <div className="preview-wrap"><img src={screenshot} alt="Captured Pocket Option chart"/><Button size="sm" variant="ghost" className="preview-remove" onClick={() => { setScreenshot(null); setMarketDataDiagnostic(""); }}><X size={14}/> Remove</Button></div> : <div className="capture-empty"><Camera size={22}/><strong>Capture the visible chart</strong><span>Only the active browser tab is captured when you request it.</span></div>}
-      {marketDataDiagnostic && <p className="helper">{marketDataDiagnostic}</p>}
       <div className="button-row"><Button variant="primary" className="full" onClick={() => actionStage === "idle" ? void startCaptureAndAnalysis() : void cancelCurrentAction()} disabled={busy && actionStage !== "capturing" && actionStage !== "starting"}>{actionStage === "idle" ? <><Camera size={15}/> Capture &amp; Analyze</> : actionStage === "capturing" ? <><X size={15}/> Cancel Capture</> : actionStage === "starting" ? <><X size={15}/> Cancel Analysis</> : <><X size={15}/> Cancel Analysis</>}</Button></div>
     </CardContent></Card>
     {job && <Card><CardHeader><CardTitle>Analysis progress</CardTitle><Badge>{job.status}</Badge></CardHeader><CardContent><p className="job-stage">{job.stage || job.status}</p><Progress value={job.progress || 0}/><div className="progress-meta"><span>{job.status}</span><strong>{job.progress || 0}%</strong></div>{!terminal(job.status) && <p className="helper">Use the main action button above to cancel this analysis.</p>}</CardContent></Card>}
