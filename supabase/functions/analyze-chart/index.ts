@@ -22,13 +22,20 @@ const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 async function fetchGeminiWithRetry(url: string, init: RequestInit): Promise<Response> {
-  let last: Response | null = null;
+  let lastResponse: Response | null = null;
+  let lastError: unknown = null;
   for (let attempt = 0; attempt < 3; attempt++) {
-    last = await fetch(url, init);
-    if (last.ok || ![429, 500, 502, 503, 504].includes(last.status) || attempt === 2) return last;
-    await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
+    try {
+      lastResponse = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
+      if (lastResponse.ok || ![429, 500, 502, 503, 504].includes(lastResponse.status) || attempt === 2) return lastResponse;
+    } catch (error) {
+      lastError = error;
+      if (attempt === 2) throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 600 * (attempt + 1)));
   }
-  return last!;
+  if (lastResponse) return lastResponse;
+  throw lastError || new Error("Gemini request failed.");
 }
 
 function imageDataUrl(v: unknown): string | null {
@@ -217,7 +224,6 @@ Deno.serve(async (req: Request) => {
           ]}],
           generationConfig: { temperature: 0.1, maxOutputTokens: 1600, responseMimeType: "application/json" }
         }),
-        signal: AbortSignal.timeout(18000)
       });
     }
   } catch {
