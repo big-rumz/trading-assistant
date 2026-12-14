@@ -390,73 +390,11 @@
     }
   });
 
-  function numericAttribute(element, names) {
-    for (const name of names) {
-      const raw = element.getAttribute(name);
-      if (raw === null || raw.trim() === "") continue;
-      const value = Number(raw.replace(/,/g, ""));
-      if (Number.isFinite(value)) return value;
-    }
-    return null;
-  }
-  function candleTimestamp(element) {
-    const raw = element.getAttribute("data-price-timestamp") || element.getAttribute("data-time") || element.getAttribute("data-timestamp") || element.getAttribute("data-time-ms");
-    if (!raw) return null;
-    const numeric = Number(raw);
-    if (Number.isFinite(numeric)) return numeric < 100000000000 ? numeric * 1000 : numeric;
-    const parsed = Date.parse(raw);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  function extractPlatformMarketData() {
-    const priceElement = document.querySelector("[data-current-price]");
-    const observedPriceTime = priceElement ? candleTimestamp(priceElement) : null;
-    const priceIsFresh = observedPriceTime !== null && Date.now() - observedPriceTime >= 0 && Date.now() - observedPriceTime <= 5000;
-    const entryPrice = priceElement && priceIsFresh ? numericAttribute(priceElement, ["data-current-price"]) : null;
-    const symbol = document.querySelector("[data-asset-name]")?.getAttribute("data-asset-name") || null;
-    const visualFallback = { source: "visual", sourceConfidence: 0, candles: [], developingCandle: null, entryPrice, entryPriceSource: entryPrice !== null ? "platform_quote" : null, entryTimestamp: entryPrice !== null ? observedPriceTime : null, symbol };
-    const selectors = [
-      '[data-candle-closed="true"][data-open][data-high][data-low][data-close]',
-      '[data-completed="true"][data-o][data-h][data-l][data-c]'
-    ];
-    let elements = [];
-    for (const selector of selectors) {
-      const found = Array.from(document.querySelectorAll(selector));
-      if (found.length >= 25) { elements = found; break; }
-    }
-    if (elements.length < 25) {
-      return { marketData: visualFallback, diagnostic: "The active chart did not expose 25 explicitly completed OHLC candles through its DOM. The selected model may attempt a visual OHLC fallback; no candle values were guessed." };
-    }
-    const candles = elements.map(element => ({
-      timestamp: candleTimestamp(element),
-      open: numericAttribute(element, ["data-open", "data-o"]),
-      high: numericAttribute(element, ["data-high", "data-h"]),
-      low: numericAttribute(element, ["data-low", "data-l"]),
-      close: numericAttribute(element, ["data-close", "data-c"])
-    })).filter(c => c.timestamp !== null && [c.open,c.high,c.low,c.close].every(Number.isFinite));
-    if (candles.length < 25) {
-      return { marketData: visualFallback, diagnostic: "The chart exposed candle elements, but fewer than 25 contained complete timestamped OHLC values. Visual fallback may be attempted." };
-    }
-    candles.sort((a,b)=>a.timestamp-b.timestamp);
-    const currentElement = document.querySelector('[data-current-candle="true"][data-open][data-high][data-low][data-close]');
-    let developingCandle = null;
-    if (currentElement) {
-      const candidate = { timestamp: candleTimestamp(currentElement), open: numericAttribute(currentElement, ["data-open"]), high: numericAttribute(currentElement, ["data-high"]), low: numericAttribute(currentElement, ["data-low"]), close: numericAttribute(currentElement, ["data-close"]) };
-      if (candidate.timestamp !== null && [candidate.open,candidate.high,candidate.low,candidate.close].every(Number.isFinite)) developingCandle = candidate;
-    }
-    return {
-      marketData: { source: "platform", sourceConfidence: 1, candles: candles.slice(-300), developingCandle, entryPrice, entryPriceSource: entryPrice !== null ? "platform_quote" : null, entryTimestamp: entryPrice !== null ? observedPriceTime : null, symbol },
-      diagnostic: "Read-only platform DOM candle adapter returned " + candles.length + " completed candles."
-    };
-  }
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === "SET_CAPTURE_VISIBILITY") {
       host.style.visibility = message.hidden ? "hidden" : "visible";
       sendResponse({ ok: true });
-      return false;
     }
-    if (message?.type !== "EXTRACT_MARKET_DATA") return false;
-    try { sendResponse({ ok: true, ...extractPlatformMarketData() }); }
-    catch (error) { sendResponse({ ok: false, marketData: null, diagnostic: error?.message || "Candle extraction failed." }); }
     return false;
   });
 
