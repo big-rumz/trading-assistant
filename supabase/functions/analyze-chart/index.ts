@@ -21,6 +21,16 @@ const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data)
 const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+async function fetchGeminiWithRetry(url: string, init: RequestInit): Promise<Response> {
+  let last: Response | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    last = await fetch(url, init);
+    if (last.ok || ![429, 500, 502, 503, 504].includes(last.status) || attempt === 2) return last;
+    await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
+  }
+  return last!;
+}
+
 function imageDataUrl(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const m = v.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\r\n]+)$/);
@@ -138,7 +148,8 @@ Deno.serve(async (req: Request) => {
     "Treat the currently forming candle as provisional. Distinguish it from completed candles. If the chart is partly obstructed or too small to interpret, explain exactly what is unreadable.",
     "Use the selected sensitivity: CONSERVATIVE means only unusually clear setups; BALANCED means a clear directional edge with manageable uncertainty; AGGRESSIVE allows earlier or less-confirmed setups but never fabricate evidence. WAIT only when the visible evidence is genuinely inconclusive or the image is unreadable.",
     "Relevant personal historical outcomes (JSON): " + JSON.stringify(historicalEvidence) + ". Treat these only as descriptive historical evidence, never as a guaranteed probability or standalone trade trigger. Exclude not-traded records and do not over-weight small samples.",
-    "Confidence measures confidence in visual interpretation/setup quality, NOT probability of winning. Never promise profit. If payout is not clearly legible use null."
+    "Return ONLY valid JSON with keys: decision (CALL|PUT|WAIT), confidence (0-100), recommendedExpiry (30s|1m|2m|3m|5m), detectedPayout (number or null), reason (string), chartQuality (GOOD|LIMITED|POOR), trend (BULLISH|BEARISH|SIDEWAYS|UNCLEAR), riskFlags (string array). No markdown and no additional keys.",
+    "Confidence measures visual interpretation/setup quality, NOT probability of winning. Never promise profit. If payout is not clearly legible use null."
   ].join("\n");
 
   let upstream: Response;
@@ -195,7 +206,7 @@ Deno.serve(async (req: Request) => {
       if (!apiKey) return reply({ error: "Gemini is not configured. Add GEMINI_API_KEY to Supabase Edge Function secrets." }, 503);
       const mimeType = image.slice(5, image.indexOf(";"));
       const base64 = image.slice(image.indexOf(",") + 1);
-      upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + selectedModel.model + ":generateContent", {
+      upstream = await fetchGeminiWithRetry("https://generativelanguage.googleapis.com/v1beta/models/" + selectedModel.model + ":generateContent", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
@@ -206,7 +217,7 @@ Deno.serve(async (req: Request) => {
           ]}],
           generationConfig: { temperature: 0.1, maxOutputTokens: 1600, responseMimeType: "application/json" }
         }),
-        signal: AbortSignal.timeout(45000)
+        signal: AbortSignal.timeout(18000)
       });
     }
   } catch {
@@ -232,7 +243,7 @@ Deno.serve(async (req: Request) => {
       provider: selectedModel.provider, model: selectedModel.model, status: upstream.status,
       errors: providerErrors, message: errorMessage
     }));
-    return reply({ error: selectedModel.label + " is temporarily unavailable.", provider: selectedModel.provider, providerStatus: upstream.status }, 502);
+    return reply({ error: selectedModel.label + " request failed.", provider: selectedModel.provider, providerStatus: upstream.status, providerMessage: errorMessage || "The provider did not return a readable error detail." }, 502);
   }
 
   const raw = responseText(upstreamBody);
