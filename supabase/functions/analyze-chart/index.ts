@@ -2,8 +2,8 @@ const MODELS: Record<string, { provider: string; model: string; label: string }>
   "cloudflare-qwen": { provider: "cloudflare", model: "@cf/qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Cloudflare)" },
   "cloudflare-gemma": { provider: "cloudflare", model: "@cf/google/gemma-4-26b-a4b-it", label: "Gemma 4 26B (Cloudflare)" },
   "groq-qwen": { provider: "groq", model: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Groq)" },
-  "gemini-25-flash-lite": { provider: "gemini", model: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite" },
-  "gemini-31-flash-lite": { provider: "gemini", model: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite" }
+  "gemini-35-flash-lite": { provider: "gemini", model: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },
+  "gemini-38-flash": { provider: "gemini", model: "gemini-3.8-flash", label: "Gemini 3.8 Flash" }
 };
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -134,7 +134,9 @@ Deno.serve(async (req: Request) => {
     "Market mode: " + market + ". Treat REAL and OTC as distinct markets. Do not assume OTC prices correspond to an external exchange.",
     "Requested timeframe: " + timeframe + ". Fixed contract expiry: " + expiry + ". Keep this expiry exactly; do not substitute another duration. Minimum payout: " + payout + "%. Sensitivity: " + sensitivity + ". Indicators selected: " + indicators.join(", "),
     "This is fixed-expiry directional analysis, not a spot-Forex hold-until-target trade. Prioritize immediate candle behaviour and whether price can finish on the correct side of the actual contract entry quote at expiry. Higher-timeframe trend and SMC-style structure are context only.",
-    "Never treat an unfinished candle as closed. Distinguish observed OHLC from provisional developing-candle values. Treat support/resistance as reaction zones and SMC labels as price-action interpretations, not proof of institutional orders.",
+    "Read the visible chart as a whole. Focus on the most recent price action, candle bodies and wicks, momentum, volatility, nearby reaction areas and whether the remaining time to expiry supports the direction. Do not require an exact reconstructed OHLC table or a fixed number of candles. Never invent a price or claim a candle value is exact when it is not readable.",
+    "Treat the currently forming candle as provisional. Distinguish it from completed candles. If the chart is partly obstructed or too small to interpret, explain exactly what is unreadable.",
+    "Use the selected sensitivity: CONSERVATIVE means only unusually clear setups; BALANCED means a clear directional edge with manageable uncertainty; AGGRESSIVE allows earlier or less-confirmed setups but never fabricate evidence. WAIT only when the visible evidence is genuinely inconclusive or the image is unreadable.",
     "Relevant personal historical outcomes (JSON): " + JSON.stringify(historicalEvidence) + ". Treat these only as descriptive historical evidence, never as a guaranteed probability or standalone trade trigger. Exclude not-traded records and do not over-weight small samples.",
     "Confidence measures confidence in visual interpretation/setup quality, NOT probability of winning. Never promise profit. If payout is not clearly legible use null."
   ].join("\n");
