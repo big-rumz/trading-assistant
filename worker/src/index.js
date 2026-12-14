@@ -287,7 +287,7 @@ export class AnalysisWorkflow extends WorkflowEntrypoint {
           signal: AbortSignal.timeout(55000)
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || "Chart analysis failed (" + response.status + ").");
+        if (!response.ok) throw new Error((data.error || "Chart analysis failed") + (data.providerStatus ? " (provider HTTP " + data.providerStatus + ")" : "") + (data.providerMessage ? ": " + String(data.providerMessage).slice(0, 260) : "") + ".");
         return data;
       });
       if (await cancelled() || !result) {
