@@ -183,7 +183,11 @@ export default function App() {
       setNewPassword(""); setNewPasswordConfirm(""); setPasswordOpen(false); setStatus("Password updated successfully.");
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
-  const updateSetting = <K extends keyof Settings>(key: K, value: Settings[K]) => setSettings(s => ({ ...s, [key]: value }));
+  const updateSetting = <K extends keyof Settings>(key: K, value: Settings[K]) => setSettings(current => {
+    const next = { ...current, [key]: value };
+    void chrome.storage.local.set({ settings: next });
+    return next;
+  });
   const saveSettings = async () => {
     if (settings.minPayout < 0 || settings.minPayout > 100) throw new Error("Minimum payout must be between 0 and 100.");
     await chrome.storage.local.set({ settings }); return settings;
