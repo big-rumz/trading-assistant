@@ -7,7 +7,7 @@ function makeCandles(count = 40): Candle[] {
   });
 }
 
-Deno.test("rejects fewer than 30 completed candles", () => {
+Deno.test("rejects fewer than 25 completed candles", () => {
   const result = analyzeTechnicalData({ source: "platform", sourceConfidence: 1, candles: makeCandles(20), entryPrice: 101, entryTimestamp: Date.now() }, { timeframe: "M1", expiryTime: "1m" });
   if (result.status !== "INSUFFICIENT_DATA" || result.usable !== false) throw new Error("Insufficient history must be rejected.");
 });
@@ -45,4 +45,30 @@ Deno.test("rejects a chart capture that is stale for a short expiry", () => {
 Deno.test("requires a fresh contract entry quote", () => {
   const result = analyzeTechnicalData({ source: "platform", sourceConfidence: 1, candles: makeCandles() }, { timeframe: "M1", expiryTime: "1m" });
   if (result.decision !== "WAIT" || !result.riskFlags.includes("PLATFORM_ENTRY_QUOTE_UNAVAILABLE") || !result.riskFlags.includes("DEVELOPING_CANDLE_UNAVAILABLE_FOR_SHORT_EXPIRY")) throw new Error("Missing entry quote and live-candle context must return WAIT.");
+});
+
+Deno.test("keeps optional price-action warnings from automatically vetoing a strong setup", () => {
+  const candles = makeCandles(40);
+  const now = Date.now();
+  const last = candles[candles.length - 1];
+  // A weak-bodied completed candle is advisory; the broader trend and momentum
+  // can still support a direction when quote, timing and OHLC data are valid.
+  candles[candles.length - 1] = { ...last, open: last.close - 0.005, close: last.close, high: last.close + 0.08, low: last.close - 0.08 };
+  const result: any = analyzeTechnicalData({
+    source: "platform", sourceConfidence: 1, candles,
+    developingCandle: { timestamp: now - 5000, open: last.close, high: last.close + 0.04, low: last.close - 0.01, close: last.close + 0.03 },
+    entryPrice: last.close + 0.01, entryTimestamp: now, capturedAt: now
+  }, { timeframe: "M1", expiryTime: "1m" });
+  if (result.riskFlags.includes("WEAK_LAST_CANDLE_BODY") && result.riskFlags.includes("CANDLE_INDECISION_PRESENT") && result.decision === "WAIT") {
+    throw new Error("Advisory warnings alone should not force WAIT when core evidence and safeguards pass.");
+  }
+});
+Deno.test("accepts 25 valid candles as sufficient core indicator history", () => {
+  const candles = makeCandles(25);
+  const result: any = analyzeTechnicalData({
+    source: "platform", sourceConfidence: 1, candles,
+    developingCandle: { timestamp: Date.now() - 5000, open: 101, high: 101.1, low: 100.9, close: 101.05 },
+    entryPrice: candles[candles.length - 1].close, entryTimestamp: Date.now(), capturedAt: Date.now()
+  }, { timeframe: "M1", expiryTime: "1m" });
+  if (result.status !== "ANALYZED" || result.candleCount !== 25) throw new Error("25 valid completed candles should support core technical calculations.");
 });
