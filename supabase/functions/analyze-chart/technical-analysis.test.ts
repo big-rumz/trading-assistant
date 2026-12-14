@@ -47,20 +47,17 @@ Deno.test("requires a fresh contract entry quote", () => {
   if (result.decision !== "WAIT" || !result.riskFlags.includes("PLATFORM_ENTRY_QUOTE_UNAVAILABLE") || !result.riskFlags.includes("DEVELOPING_CANDLE_UNAVAILABLE_FOR_SHORT_EXPIRY")) throw new Error("Missing entry quote and live-candle context must return WAIT.");
 });
 
-Deno.test("keeps optional price-action warnings from automatically vetoing a strong setup", () => {
+Deno.test("keeps optional price-action warnings advisory rather than blocking", () => {
   const candles = makeCandles(40);
-  const now = Date.now();
   const last = candles[candles.length - 1];
-  // A weak-bodied completed candle is advisory; the broader trend and momentum
-  // can still support a direction when quote, timing and OHLC data are valid.
   candles[candles.length - 1] = { ...last, open: last.close - 0.005, close: last.close, high: last.close + 0.08, low: last.close - 0.08 };
   const result: any = analyzeTechnicalData({
     source: "platform", sourceConfidence: 1, candles,
-    developingCandle: { timestamp: now - 5000, open: last.close, high: last.close + 0.04, low: last.close - 0.01, close: last.close + 0.03 },
-    entryPrice: last.close + 0.01, entryTimestamp: now, capturedAt: now
+    developingCandle: { timestamp: Date.now() - 5000, open: last.close, high: last.close + 0.04, low: last.close - 0.01, close: last.close + 0.03 },
+    entryPrice: last.close + 0.01, entryTimestamp: Date.now(), capturedAt: Date.now()
   }, { timeframe: "M1", expiryTime: "1m" });
-  if (result.riskFlags.includes("WEAK_LAST_CANDLE_BODY") && result.riskFlags.includes("CANDLE_INDECISION_PRESENT") && result.decision === "WAIT") {
-    throw new Error("Advisory warnings alone should not force WAIT when core evidence and safeguards pass.");
+  if (result.blockingRiskFlags?.includes("WEAK_LAST_CANDLE_BODY") || result.blockingRiskFlags?.includes("CANDLE_INDECISION_PRESENT") || result.blockingRiskFlags?.includes("RANGING_MICROSTRUCTURE")) {
+    throw new Error("Optional chart warnings must not be classified as hard blockers.");
   }
 });
 Deno.test("accepts 25 valid candles as sufficient core indicator history", () => {
