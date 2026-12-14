@@ -465,6 +465,11 @@
     };
   }
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message?.type === "SET_CAPTURE_VISIBILITY") {
+      host.style.visibility = message.hidden ? "hidden" : "visible";
+      sendResponse({ ok: true });
+      return false;
+    }
     if (message?.type !== "EXTRACT_MARKET_DATA") return false;
     try { sendResponse({ ok: true, ...extractPlatformMarketData() }); }
     catch (error) { sendResponse({ ok: false, marketData: null, diagnostic: error?.message || "Candle extraction failed." }); }
