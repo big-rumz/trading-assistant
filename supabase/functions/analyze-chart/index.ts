@@ -139,7 +139,6 @@ Deno.serve(async (req: Request) => {
   const indicators = Array.isArray(s.activeIndicators)
     ? s.activeIndicators.filter((x): x is string => typeof x === "string").slice(0, 12)
     : [];
-  const historicalEvidence = record(body.historicalEvidence) ? body.historicalEvidence : { scope: "unavailable", note: "No historical outcomes were supplied." };
   if (market !== "REAL" && market !== "OTC") return reply({ error: "marketType must be REAL or OTC." }, 400);
   if (typeof timeframe !== "string" || !TIMEFRAMES.has(timeframe)) return reply({ error: "Unsupported timeframe." }, 400);
   if (typeof expiry !== "string" || !EXPIRIES.has(expiry)) return reply({ error: "Unsupported expiryTime." }, 400);
@@ -154,7 +153,6 @@ Deno.serve(async (req: Request) => {
     "Read the visible chart as a whole. Focus on the most recent price action, candle bodies and wicks, momentum, volatility, nearby reaction areas and whether the remaining time to expiry supports the direction. Do not require an exact reconstructed OHLC table or a fixed number of candles. Never invent a price or claim a candle value is exact when it is not readable.",
     "Treat the currently forming candle as provisional. Distinguish it from completed candles. If the chart is partly obstructed or too small to interpret, explain exactly what is unreadable.",
     "Use the selected sensitivity: CONSERVATIVE means only unusually clear setups; BALANCED means a clear directional edge with manageable uncertainty; AGGRESSIVE allows earlier or less-confirmed setups but never fabricate evidence. WAIT only when the visible evidence is genuinely inconclusive or the image is unreadable.",
-    "Relevant personal historical outcomes (JSON): " + JSON.stringify(historicalEvidence) + ". Treat these only as descriptive historical evidence, never as a guaranteed probability or standalone trade trigger. Exclude not-traded records and do not over-weight small samples.",
     "Return ONLY valid JSON with keys: decision (CALL|PUT|WAIT), confidence (0-100), recommendedExpiry (30s|1m|2m|3m|5m), detectedPayout (number or null), reason (string), chartQuality (GOOD|LIMITED|POOR), trend (BULLISH|BEARISH|SIDEWAYS|UNCLEAR), riskFlags (string array). No markdown and no additional keys.",
     "Confidence measures visual interpretation/setup quality, NOT probability of winning. Never promise profit. If payout is not clearly legible use null."
   ].join("\n");
@@ -300,7 +298,6 @@ Deno.serve(async (req: Request) => {
     reason: finalReason,
     chartQuality: quality,
     trend: parsed.trend ?? "UNCLEAR",
-    historicalEvidence,
     signalIssuedAt: new Date(signalIssuedAt).toISOString(),
     expiryTimestamp: signalExpiryTimestamp,
     riskFlags: riskFlags.slice(0, 10),
