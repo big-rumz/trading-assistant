@@ -116,7 +116,7 @@ function marketStructure(c:Candle[], volatility:number) {
 export function analyzeTechnicalData(input: MarketData, settings:{timeframe:string;expiryTime:string}) {
   const candles=Array.isArray(input?.candles)?input.candles:[];
   const flags:string[]=[];
-  if(candles.length<30)return {status:"INSUFFICIENT_DATA",usable:false,decision:"WAIT",expiry:null,reason:"At least 30 completed candles are required for deterministic technical validation.",riskFlags:["INSUFFICIENT_OHLC_HISTORY"]};
+  if(candles.length<25)return {status:"INSUFFICIENT_DATA",usable:false,decision:"WAIT",expiry:null,reason:"At least 25 completed candles are required to calculate the core EMA, RSI and price-action context.",riskFlags:["INSUFFICIENT_OHLC_HISTORY"]};
   const clean=candles.slice(-300);
   for(let i=0;i<clean.length;i++){
     const x=clean[i];
@@ -200,7 +200,19 @@ export function analyzeTechnicalData(input: MarketData, settings:{timeframe:stri
   const enoughEvidence=margin>=2&&total>=4&&winner!=="NEUTRAL";
   const dataUsable=input.source==="platform"||(input.source==="visual"&&confidence>=.85);
   const timingUsable=!lateCandle&&expiry>=barSeconds*.5;
-  const direction=enoughEvidence&&dataUsable&&timingUsable&&flags.length===0?winner:"WAIT";
+  // Separate hard data/timing safeguards from advisory chart conditions.
+  // Optional SMC/HTF context, a weak last candle, ranging structure or a nearby
+  // reaction zone should reduce confidence, not automatically veto every setup.
+  const blockingFlags=new Set([
+    "LOW_VISUAL_EXTRACTION_CONFIDENCE","UNKNOWN_CANDLE_SOURCE","INVALID_DEVELOPING_CANDLE",
+    "ABNORMAL_CANDLE_RANGE","IRREGULAR_CANDLE_INTERVALS","CHART_CAPTURE_TOO_OLD_FOR_SELECTED_EXPIRY",
+    "LATE_CANDLE_ENTRY_WINDOW","DEVELOPING_CANDLE_UNAVAILABLE_FOR_SHORT_EXPIRY",
+    "EXPIRY_SHORTER_THAN_CHART_CONTEXT","PLATFORM_ENTRY_QUOTE_UNAVAILABLE",
+    "ENTRY_PRICE_DISPLACED_FROM_LAST_COMPLETED_CANDLE","OPPOSING_REACTION_ZONE_CLOSE_TO_ENTRY",
+    "CANDLE_SOURCE_NOT_RELIABLE_ENOUGH"
+  ]);
+  const hardRiskFlags=flags.filter(flag=>blockingFlags.has(flag));
+  const direction=enoughEvidence&&dataUsable&&timingUsable&&hardRiskFlags.length===0?winner:"WAIT";
   if(!dataUsable)flags.push("CANDLE_SOURCE_NOT_RELIABLE_ENOUGH");
   if(!enoughEvidence)flags.push("TECHNICAL_CONFLUENCE_INSUFFICIENT");
   if(!timingUsable)flags.push("EXPIRY_TIMING_NOT_FAVOURABLE");
