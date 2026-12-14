@@ -124,12 +124,18 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
       const isCancelled=()=>Boolean(requestId)&&cancelledCaptureRequests.has(requestId);
       const tabs=await chrome.tabs.query({active:true,currentWindow:true}); const tab=tabs[0];
       if(!tab?.id||!tab.windowId)throw new Error("No active chart tab found.");
-      const extraction=await chrome.tabs.sendMessage(tab.id,{type:"EXTRACT_MARKET_DATA"}).catch(()=>null);
-      if(isCancelled()){cancelledCaptureRequests.delete(requestId);sendResponse({ok:false,cancelled:true});return;}
-      const screenshot=await chrome.tabs.captureVisibleTab(tab.windowId,{format:"jpeg",quality:82});
-      if(isCancelled()){cancelledCaptureRequests.delete(requestId);sendResponse({ok:false,cancelled:true});return;}
-      if(requestId)cancelledCaptureRequests.delete(requestId);
-      sendResponse({ok:true,screenshot,tabId:tab.id,capturedAt:Date.now(),marketData:extraction?.marketData||null,marketDataDiagnostic:extraction?.diagnostic||"The chart did not expose structured candle data; visual OHLC fallback will be attempted in the selected model request."}); return;
+      await chrome.tabs.sendMessage(tab.id,{type:"SET_CAPTURE_VISIBILITY",hidden:true}).catch(()=>null);
+      try {
+        await new Promise(resolve=>setTimeout(resolve,180));
+        if(isCancelled()){cancelledCaptureRequests.delete(requestId);sendResponse({ok:false,cancelled:true});return;}
+        const screenshot=await chrome.tabs.captureVisibleTab(tab.windowId,{format:"jpeg",quality:90});
+        if(isCancelled()){cancelledCaptureRequests.delete(requestId);sendResponse({ok:false,cancelled:true});return;}
+        if(requestId)cancelledCaptureRequests.delete(requestId);
+        sendResponse({ok:true,screenshot,tabId:tab.id,capturedAt:Date.now(),marketData:null,marketDataDiagnostic:"Captured a clean chart view with the extension overlay temporarily hidden."});
+      } finally {
+        await chrome.tabs.sendMessage(tab.id,{type:"SET_CAPTURE_VISIBILITY",hidden:false}).catch(()=>null);
+      }
+      return;
     }
     if(message.type==="START_ANALYSIS_JOB"){
       const existing=await chrome.storage.local.get(["activeJobId","activeJobTabId"]);
