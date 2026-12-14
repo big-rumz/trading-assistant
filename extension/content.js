@@ -437,10 +437,10 @@
     let elements = [];
     for (const selector of selectors) {
       const found = Array.from(document.querySelectorAll(selector));
-      if (found.length >= 30) { elements = found; break; }
+      if (found.length >= 25) { elements = found; break; }
     }
-    if (elements.length < 30) {
-      return { marketData: visualFallback, diagnostic: "The active chart did not expose 30 explicitly completed OHLC candles through its DOM. The selected model may attempt a visual OHLC fallback; no candle values were guessed." };
+    if (elements.length < 25) {
+      return { marketData: visualFallback, diagnostic: "The active chart did not expose 25 explicitly completed OHLC candles through its DOM. The selected model may attempt a visual OHLC fallback; no candle values were guessed." };
     }
     const candles = elements.map(element => ({
       timestamp: candleTimestamp(element),
@@ -449,8 +449,8 @@
       low: numericAttribute(element, ["data-low", "data-l"]),
       close: numericAttribute(element, ["data-close", "data-c"])
     })).filter(c => c.timestamp !== null && [c.open,c.high,c.low,c.close].every(Number.isFinite));
-    if (candles.length < 30) {
-      return { marketData: visualFallback, diagnostic: "The chart exposed candle elements, but fewer than 30 contained complete timestamped OHLC values. Visual fallback may be attempted." };
+    if (candles.length < 25) {
+      return { marketData: visualFallback, diagnostic: "The chart exposed candle elements, but fewer than 25 contained complete timestamped OHLC values. Visual fallback may be attempted." };
     }
     candles.sort((a,b)=>a.timestamp-b.timestamp);
     const currentElement = document.querySelector('[data-current-candle="true"][data-open][data-high][data-low][data-close]');
